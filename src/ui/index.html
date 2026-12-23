@@ -9,6 +9,7 @@
 <body>
 <nav>
   <div class="brand">Nexo</div>
+  <button data-search class="find">Buscar <small>Ctrl+K</small></button>
   <button data-tab="now">Agora</button>
   <button data-tab="champs">Campeões</button>
   <button data-tab="tiers">Melhores do patch</button>
@@ -19,6 +20,10 @@
 </nav>
 <main id="main" tabindex="-1"></main>
 <div id="toast" role="status"></div>
+<dialog id="pop"></dialog>
 <script src="app.js"></script>
+<script src="build.js"></script>
+<script src="settings.js"></script>
+<script src="start.js"></script>
 </body>
 </html>

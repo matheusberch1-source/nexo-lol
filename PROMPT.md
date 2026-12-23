@@ -11,6 +11,11 @@
 4. **Melhores campeões:** lista por rota e por elo, com vitória, escolha e banimento.
 5. **Perfil e pós-jogo:** elo, últimas partidas e pontos a melhorar calculados dos números reais.
 
+## Pedidos aprovados (100 ideias, numeração da lista)
+- **Feitos na 1.2.0:** 1 a 9, 11, 14, 15, 17, 18, 19, 21 a 28, 30, 50, 57, 81 a 90, 94, 100.
+- **Parte 2, pós-jogo e progresso:** 31 a 38, 41, 43, 45 a 48.
+- **Parte 3, campeões, treino e sistema:** 51 a 56, 59, 60, 62 a 68, 95, 96.
+
 ## Regras que não se negociam
 - Só fontes oficiais do jogo no próprio PC (cliente do LoL e dados ao vivo). Nunca ler memória, injetar código, simular teclado ou mouse.
 - Não mostrar recarga de feitiço ou ultimate de inimigo, nem alerta de pico de poder.

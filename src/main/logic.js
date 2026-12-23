@@ -27,7 +27,11 @@ function selectionOf(session) {
   const me = session.myTeam.find(p => p.cellId === session.localPlayerCellId)
   if (!me) return null
   const enemies = (session.theirTeam || []).map(p => p.championId).filter(id => id > 0)
+  const pick = p => p.championId || p.championPickIntent || 0
+  const bans = session.bans ? [...(session.bans.myTeamBans || []), ...(session.bans.theirTeamBans || [])].filter(id => id > 0) : []
+  const allies = session.myTeam.filter(p => p !== me && pick(p) > 0).map(p => ({ id: pick(p), position: toPosition(p.assignedPosition) }))
   return {
+    allies, bans,
     championId: me.championId || me.championPickIntent || 0,
     locked: me.championId > 0,
     position: toPosition(me.assignedPosition),
@@ -39,7 +43,7 @@ const pct = (a, b) => (b ? a / b : 0)
 const best = list => [...(list || [])].sort((a, b) => b.play - a.play)[0] || null
 
 function normalizeBuild(raw, meta) {
-  const runes = [...(raw.runes || [])].sort((a, b) => b.play - a.play).slice(0, 3).map(r => ({
+  const runes = [...(raw.runes || [])].sort((a, b) => b.play - a.play).slice(0, 5).map(r => ({
     primary: r.primary_page_id, sub: r.secondary_page_id,
     perks: [...r.primary_rune_ids, ...r.secondary_rune_ids, ...r.stat_mod_ids],
     win: pct(r.win, r.play), play: r.play
@@ -55,9 +59,10 @@ function normalizeBuild(raw, meta) {
     spells: (best(raw.summoner_spells) || {}).ids || [],
     starter: items(best(raw.starter_items)),
     boots: items(best(raw.boots)),
-    core: top(raw.core_items, 3),
+    core: top(raw.core_items, 5),
     last: top(raw.last_items, 6),
     skillMax: (best(raw.skill_masteries) || {}).ids || [],
+    lengths: (raw.game_lengths || []).filter(g => g.rate != null).map(g => ({ min: g.game_length, win: g.rate > 1 ? g.rate / 100 : g.rate })),
     skills: (best(raw.skills) || {}).order || [],
     counters: counters.sort((a, b) => a.win - b.win)
   }
@@ -100,7 +105,14 @@ function orderSpells(ids, flashKey) {
 
 // Só dados do próprio jogador, já visíveis na tela dele. A build no painel é fixa e com opções:
 // as regras da Riot não permitem apps que ditam decisões durante a partida.
-function liveView(data, csGoal) {
+// Metas de farm por fase: até 10 minutos, de 10 a 20 e depois de 20.
+const goalAt = (s, mins) => (mins < 10 ? s.csEarly : mins < 20 ? s.csGoal : s.csLate)
+function mergeHistory(old, fresh) {
+  const by = new Map([...(old || []), ...fresh].map(m => [m.id, m]))
+  return [...by.values()].sort((a, b) => b.when - a.when).slice(0, 3000)
+}
+
+function liveView(data, goals) {
   const ap = data.activePlayer
   if (!ap || !Array.isArray(data.allPlayers)) return null
   const id = p => p.riotId || p.summonerName
@@ -108,7 +120,7 @@ function liveView(data, csGoal) {
   if (!me) return null
   const mins = data.gameData.gameTime / 60
   const { kills, deaths, assists, creepScore } = me.scores
-  return { champion: me.championName, kda: [kills, deaths, assists], csMin: mins >= 1 ? creepScore / mins : null, csGoal, support: toPosition(me.position) === 'support' }
+  return { champion: me.championName, kda: [kills, deaths, assists], csMin: mins >= 1 ? creepScore / mins : null, csGoal: goalAt(goals, mins), support: toPosition(me.position) === 'support' }
 }
 
 const RIFT = [400, 420, 430, 440, 480, 490, 700]
@@ -145,4 +157,4 @@ function coach(matches, csGoal) {
   return tips
 }
 
-module.exports = { TAG, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, matchSummary, coach }
+module.exports = { TAG, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach }

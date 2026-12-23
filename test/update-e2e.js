@@ -8,6 +8,7 @@ const mock = require('./mock')
   bundle = { ...bundle, version: '9.0.0', notes: ['Teste'] }
   const srv = http.createServer((q, r) => r.end(JSON.stringify(bundle)))
   await new Promise(r => srv.listen(0, '127.0.0.1', r))
+  fs.mkdirSync(m.env.NEXO_DATA, { recursive: true }); fs.writeFileSync(path.join(m.env.NEXO_DATA, 'config.json'), JSON.stringify({ welcomed: true }))
   const env = { ...process.env, ...m.env, NEXO_UPDATE: `http://127.0.0.1:${srv.address().port}` }
   const open = async () => {
     const app = await _electron.launch({ args: [path.join(__dirname, '..'), '--no-sandbox'], executablePath: require('electron'), env })

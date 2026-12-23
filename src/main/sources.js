@@ -2,6 +2,7 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const https = require('node:https')
+const crypto = require('node:crypto')
 const L = require('./logic')
 
 const DDRAGON = process.env.NEXO_DDRAGON || 'https://ddragon.leagueoflegends.com'
@@ -9,6 +10,7 @@ const STATS = process.env.NEXO_STATS || 'https://lol-api-champion.op.gg'
 const LIVE_PORT = Number(process.env.NEXO_LIVE_PORT || 2999)
 
 // O jogo usa um certificado próprio. A checagem só é dispensada em 127.0.0.1.
+const plain = t => String(t || '').replace(/<br\s*\/?>|<\/li>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 const agent = new https.Agent({ rejectUnauthorized: false, keepAlive: true, maxSockets: 6 })
 function local({ port, method = 'GET', url, body, auth, timeout = 5000 }) {
   return new Promise((resolve, reject) => {
@@ -109,48 +111,61 @@ async function web(url) {
   return r.json()
 }
 
+const SCHEMA = 2
 class Catalog {
   constructor(dir) { this.file = path.join(dir, 'catalogo.json'); this.data = null }
   async load() {
     try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { /* primeira abertura */ }
+    if (this.data && this.data.schema !== SCHEMA) this.data = null
     const [version] = await web(`${DDRAGON}/api/versions.json`)
-    if (this.data && this.data.version === version) return this.data
+    if (this.data && this.data.version === version && this.data.schema === SCHEMA) return this.data
     const base = `${DDRAGON}/cdn/${version}`
     const [ch, it, ru, sp] = await Promise.all(['champion', 'item', 'runesReforged', 'summoner'].map(n => web(`${base}/data/pt_BR/${n}.json`)))
     const champions = {}, items = {}, runes = {}, spells = {}
-    for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, img: `${base}/img/champion/${c.image.full}` }
-    for (const [id, i] of Object.entries(it.data)) items[id] = { name: i.name, total: i.gold.total, from: i.from || [], boots: (i.tags || []).includes('Boots'), img: `${base}/img/item/${i.image.full}` }
+    for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, title: c.title || '', tags: c.tags || [], attack: (c.info || {}).attack || 0, magic: (c.info || {}).magic || 0, img: `${base}/img/champion/${c.image.full}`, art: `${DDRAGON}/cdn/img/champion/splash/${c.id}_0.jpg` }
+    for (const [id, i] of Object.entries(it.data)) items[id] = { name: i.name, total: i.gold.total, tags: i.tags || [], desc: plain(i.description), final: !!(i.maps && i.maps['11']) && i.gold.purchasable !== false && i.inStore !== false && !(i.into || []).length && !i.requiredChampion && i.gold.total >= 2000, img: `${base}/img/item/${i.image.full}` }
     for (const s of ru) {
       runes[s.id] = { name: s.name, img: `${DDRAGON}/cdn/img/${s.icon}` }
-      s.slots.forEach((slot, n) => slot.runes.forEach(r => { runes[r.id] = { name: r.name, img: `${DDRAGON}/cdn/img/${r.icon}`, keystone: n === 0 } }))
+      s.slots.forEach((slot, n) => slot.runes.forEach(r => { runes[r.id] = { name: r.name, desc: plain(r.longDesc), img: `${DDRAGON}/cdn/img/${r.icon}`, keystone: n === 0 } }))
     }
     for (const s of Object.values(sp.data)) spells[s.key] = { name: s.name, img: `${base}/img/spell/${s.image.full}` }
-    this.data = { version, champions, items, runes, spells }
+    this.data = { schema: SCHEMA, version, champions, items, runes, spells }
     fs.writeFileSync(this.file, JSON.stringify(this.data))
     return this.data
   }
 }
 
 class Stats {
-  constructor() { this.cache = new Map() }
+  constructor(dir) { this.dir = path.join(dir, 'estatisticas'); this.cache = new Map() }
+  // Guarda cada resposta no PC. Sem internet, usa a última guardada e avisa pelo campo "saved".
   async get(url) {
     const hit = this.cache.get(url)
-    if (hit && Date.now() - hit.at < 3600e3) return hit.v
-    const v = await web(STATS + url)
-    this.cache.set(url, { at: Date.now(), v })
-    return v
+    if (hit && Date.now() - hit.at < 3600e3) return hit
+    const file = path.join(this.dir, crypto.createHash('sha1').update(url).digest('hex') + '.json')
+    try {
+      const r = { at: Date.now(), v: await web(STATS + url) }
+      this.cache.set(url, r)
+      try { fs.mkdirSync(this.dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(r)) } catch { /* disco cheio não impede o uso */ }
+      return r
+    } catch (e) {
+      try { const r = JSON.parse(fs.readFileSync(file, 'utf8')); return { ...r, saved: true } } catch { throw e }
+    }
   }
-  async list(mode, tier) {
-    const r = await this.get(`/api/global/champions/${mode}?tier=${mode === 'ranked' ? tier : 'all'}`)
-    return r.data
+  prune() {
+    try { for (const f of fs.readdirSync(this.dir)) { const p = path.join(this.dir, f); if (Date.now() - fs.statSync(p).mtimeMs > 45 * 864e5) fs.rmSync(p) } } catch { /* pasta ainda não existe */ }
   }
-  async build(championId, position, mode, tier) {
+  async list(mode, tier) { return (await this.get(`/api/global/champions/${mode}?tier=${mode === 'ranked' ? tier : 'all'}`)).v.data }
+  async counters(id, pos, tier) { return (await this.get(`/api/global/champions/ranked/${id}/${pos}/counters?tier=${tier}`)).v.data }
+  async synergies(id, pos, other, tier) { return (await this.get(`/api/global/champions/ranked/${id}/${pos}/synergies/${other}?tier=${tier}`)).v.data }
+  async versions() { return (await this.get('/api/global/champions/ranked/versions')).v.data }
+  async build(championId, position, mode, tier, { against, version } = {}) {
     let pos = position
     if (mode === 'ranked') {
       if (!pos) pos = L.mainPosition((await this.list(mode, tier)).find(c => c.id === championId))
     } else pos = 'none'
-    const r = await this.get(`/api/global/champions/${mode}/${championId}/${pos}?tier=${mode === 'ranked' ? tier : 'all'}`)
-    return { ...L.normalizeBuild(r.data, r.meta), championId, position: mode === 'ranked' ? pos : null, mode }
+    const extra = (against ? `&target_champion=${against}` : '') + (version ? `&version=${encodeURIComponent(version)}` : '')
+    const r = await this.get(`/api/global/champions/${mode}/${championId}/${pos}?tier=${mode === 'ranked' ? tier : 'all'}${extra}`)
+    return { ...L.normalizeBuild(r.v.data, r.v.meta), championId, position: mode === 'ranked' ? pos : null, mode, against: against || null, savedAt: r.saved ? r.at : null }
   }
 }
 

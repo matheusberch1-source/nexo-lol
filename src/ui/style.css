@@ -1,4 +1,7 @@
-:root { --bg:#10141b; --panel:#181e28; --line:#28313f; --text:#e8edf4; --dim:#95a2b5; --accent:#54d0bd; --win:#62b0ff; --loss:#ff7b7b; --warn:#f2c063; color-scheme:dark }
+:root { --bg:#10141b; --panel:#181e28; --deep:#0e1218; --line:#28313f; --text:#e8edf4; --dim:#95a2b5; --accent:#54d0bd; --on:#08201c; --win:#62b0ff; --loss:#ff7b7b; --warn:#f2c063; color-scheme:dark }
+:root[data-accent=dourado] { --accent:#e9bd5b; --on:#251a02 } :root[data-accent=roxo] { --accent:#b79bff; --on:#1a0f38 } :root[data-accent=vermelho] { --accent:#ff8a80; --on:#330a06 } :root[data-accent=azul] { --accent:#7bb7ff; --on:#06203d }
+:root[data-theme=light] { --bg:#f3f5f8; --panel:#fff; --deep:#e6eaf0; --line:#cfd6e0; --text:#141a23; --dim:#546173; --accent:#0c7a6b; --on:#fff; --win:#1763b8; --loss:#b9302f; --warn:#8a5a00; color-scheme:light }
+:root[data-theme=light][data-accent=dourado] { --accent:#7d5a00 } :root[data-theme=light][data-accent=roxo] { --accent:#6a3fd0 } :root[data-theme=light][data-accent=vermelho] { --accent:#b3302a } :root[data-theme=light][data-accent=azul] { --accent:#1763b8 }
 * { box-sizing:border-box }
 body { margin:0; height:100vh; display:grid; grid-template-columns:190px 1fr; background:var(--bg); color:var(--text); font:14px/1.45 "Segoe UI",system-ui,sans-serif }
 button,select,input { font:inherit; color:inherit }
@@ -10,7 +13,7 @@ nav button.on { background:var(--panel); color:var(--text); font-weight:600 }
 .update { margin:auto 2px 14px; background:var(--panel); border-radius:8px; padding:12px; font-size:12px }
 .update[hidden] { display:none }
 .update ul { margin:6px 0 10px; padding-left:16px; color:var(--dim) }
-nav .update button { width:100%; background:var(--accent); color:#08201c; font-weight:600; text-align:center }
+nav .update button { width:100%; background:var(--accent); color:var(--on); font-weight:600; text-align:center }
 .update:not([hidden]) + .status { margin-top:0 }
 .status { margin-top:auto; padding:0 12px; color:var(--dim); font-size:12px }
 .status::before { content:""; display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--dim); margin-right:7px }
@@ -24,7 +27,7 @@ p { margin:0 0 8px }
 .head { display:flex; align-items:center; gap:14px; margin-bottom:20px; flex-wrap:wrap }
 .head .grow { flex:1; min-width:200px }
 .head > img { width:60px; height:60px; border-radius:8px }
-.primary { background:var(--accent); color:#08201c; border:0; border-radius:6px; padding:10px 18px; font-weight:600; cursor:pointer }
+.primary { background:var(--accent); color:var(--on); border:0; border-radius:6px; padding:10px 18px; font-weight:600; cursor:pointer }
 .primary:hover { filter:brightness(1.1) } .primary:disabled { opacity:.5; cursor:default }
 .plain { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:7px 13px; cursor:pointer }
 .plain.on { border-color:var(--accent); color:var(--accent) }
@@ -35,14 +38,14 @@ section.wide { grid-column:1/-1 }
 .row { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
 .row + .row { margin-top:10px }
 .row .label { width:120px; color:var(--dim) }
-.ico { width:36px; height:36px; border-radius:5px; background:#0b0e13; display:block }
+.ico { width:36px; height:36px; border-radius:5px; background:var(--deep); display:block }
 .ico.s { width:28px; height:28px } .ico.key { width:46px; height:46px }
 .ico.round { border-radius:50% }
 .shard { font-size:12px; color:var(--dim); border:1px solid var(--line); border-radius:4px; padding:2px 7px }
 .tabs { display:flex; gap:6px; margin-bottom:14px; flex-wrap:wrap }
 .skills { display:grid; grid-template-columns:24px repeat(18,minmax(0,1fr)); gap:3px; text-align:center; font-size:12px }
-.skills span { background:#111620; border-radius:3px; height:22px; line-height:22px }
-.skills span.on { background:var(--accent); color:#08201c; font-weight:700 }
+.skills span { background:var(--deep); border-radius:3px; height:22px; line-height:22px }
+.skills span.on { background:var(--accent); color:var(--on); font-weight:700 }
 .skills b { line-height:22px }
 .vs { display:grid; grid-template-columns:repeat(auto-fill,minmax(88px,1fr)); gap:10px }
 .vs div { text-align:center; font-size:12px } .vs img { margin:0 auto 3px }
@@ -53,8 +56,10 @@ td.num,th.num { text-align:right }
 tr.click { cursor:pointer } tr.click:hover { background:var(--panel) }
 .champ { display:flex; align-items:center; gap:10px }
 .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(84px,1fr)); gap:10px }
-.grid button { background:none; border:0; padding:4px; cursor:pointer; font-size:12px; color:var(--dim); border-radius:6px }
-.grid button:hover { color:var(--text); background:var(--panel) }
+.grid div { position:relative } .grid div > button[data-champ] { width:100%; background:none; border:0; padding:4px; cursor:pointer; font-size:12px; color:var(--dim); border-radius:6px }
+.grid button[data-champ]:hover { color:var(--text); background:var(--panel) }
+.star { background:none; border:0; cursor:pointer; color:var(--dim); font-size:20px; line-height:1; padding:4px } .star.on { color:var(--warn) }
+.grid .star { position:absolute; right:0; top:0; opacity:0; text-shadow:0 0 3px var(--bg) } .grid .star.on,.grid div:hover .star,.grid .star:focus-visible { opacity:1 }
 .grid img { width:60px; height:60px; margin:0 auto 4px }
 input[type=search] { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:9px 12px; width:260px }
 select { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:8px }
@@ -63,6 +68,24 @@ select { background:var(--panel); border:1px solid var(--line); border-radius:6p
 .set > :nth-child(2) { grid-row:span 2 }
 input[type=checkbox] { width:20px; height:20px; accent-color:var(--accent) }
 .empty { max-width:460px; margin-top:12vh } .empty h1 { margin-bottom:10px }
-#toast { position:fixed; right:22px; bottom:22px; max-width:380px; background:#222b39; border:1px solid var(--line); border-radius:8px; padding:12px 16px; opacity:0; pointer-events:none; transition:opacity .15s; white-space:pre-line }
+#toast { position:fixed; right:22px; bottom:22px; max-width:380px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:12px 16px; opacity:0; pointer-events:none; transition:opacity .15s; white-space:pre-line }
 #toast.on { opacity:1 }
 @media (prefers-reduced-motion:reduce) { * { transition:none!important } }
+
+.vs img { width:44px; height:44px }
+.hero { position:relative; border-radius:8px; overflow:hidden; padding:14px; margin:0 0 14px; background:var(--panel); min-height:112px }
+.hero > :not(.art) { position:relative }
+.head > img.art { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; object-position:50% 22%; opacity:.2; border-radius:0 }
+.advice { margin-bottom:14px; display:flex; flex-wrap:wrap } .advice section { flex:1 1 40% } .advice .wide { flex-basis:100% } section.slim { padding:11px 16px }
+.advice .vs { grid-template-columns:repeat(auto-fill,minmax(82px,1fr)) }
+.plan { margin:0; padding:0; list-style:none } .plan li { margin-bottom:8px } .plan b { display:block }
+.opt { display:flex; align-items:center; gap:7px; cursor:pointer } input[type=radio] { accent-color:var(--accent); width:17px; height:17px; margin:0 }
+[data-info] { cursor:help }
+.part { margin:28px 0 0; font-size:18px }
+nav .find { border:1px solid var(--line); margin-bottom:8px } .find small { float:right }
+dialog { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:22px; width:min(480px,90vw) } dialog::backdrop { background:rgba(5,8,12,.6) }
+dialog h1 { margin-bottom:10px } dialog input[type=search] { width:100%; background:var(--bg) } .desc { white-space:pre-line; max-height:46vh; overflow:auto }
+.found { margin-top:12px } .found button { width:100%; display:flex; align-items:center; gap:10px; background:none; border:0; padding:7px; border-radius:6px; cursor:pointer; text-align:left } .found button:hover { background:var(--bg) } .found span { flex:1 }
+.end { justify-content:flex-end; margin-top:18px }
+:root[data-anim=on] main.in { animation:in .18s ease-out } @keyframes in { from { opacity:0; transform:translateY(6px) } }
+@media (prefers-reduced-motion:reduce) { :root[data-anim=on] main.in { animation:none } }
