@@ -1,0 +1,148 @@
+// Regras puras do app: sem rede e sem Electron, para poderem ser testadas.
+const TAG = 'Nexo'
+const POS = { top: 'top', jungle: 'jungle', middle: 'mid', mid: 'mid', bottom: 'adc', adc: 'adc', utility: 'support', support: 'support' }
+const toPosition = p => POS[String(p || '').toLowerCase()] || null
+
+function parseLockfile(text) {
+  const p = String(text).trim().split(':')
+  if (p.length < 5 || !Number(p[2]) || !p[3]) return null
+  return { pid: Number(p[1]), port: Number(p[2]), password: p[3] }
+}
+
+function installPathFromYaml(text) {
+  const m = String(text).match(/product_install_full_path:\s*"?([^"\r\n]+)"?/)
+  return m ? m[1].trim() : null
+}
+
+const modeOf = gameMode => {
+  const m = String(gameMode || '').toUpperCase()
+  if (m === 'ARAM' || m === 'KIWI') return 'aram'
+  if (m === 'URF' || m === 'ARURF') return 'urf'
+  if (m === 'CLASSIC' || m === 'PRACTICETOOL' || m === 'SWIFTPLAY') return 'ranked'
+  return null
+}
+
+function selectionOf(session) {
+  if (!session || !Array.isArray(session.myTeam)) return null
+  const me = session.myTeam.find(p => p.cellId === session.localPlayerCellId)
+  if (!me) return null
+  const enemies = (session.theirTeam || []).map(p => p.championId).filter(id => id > 0)
+  return {
+    championId: me.championId || me.championPickIntent || 0,
+    locked: me.championId > 0,
+    position: toPosition(me.assignedPosition),
+    enemies
+  }
+}
+
+const pct = (a, b) => (b ? a / b : 0)
+const best = list => [...(list || [])].sort((a, b) => b.play - a.play)[0] || null
+
+function normalizeBuild(raw, meta) {
+  const runes = [...(raw.runes || [])].sort((a, b) => b.play - a.play).slice(0, 3).map(r => ({
+    primary: r.primary_page_id, sub: r.secondary_page_id,
+    perks: [...r.primary_rune_ids, ...r.secondary_rune_ids, ...r.stat_mod_ids],
+    win: pct(r.win, r.play), play: r.play
+  }))
+  const items = e => e && { ids: e.ids, win: pct(e.win, e.play), play: e.play }
+  const top = (l, n) => [...(l || [])].sort((a, b) => b.play - a.play).slice(0, n).map(items)
+  const counters = (raw.counters || []).filter(c => c.play > 0).map(c => ({ id: c.champion_id, win: pct(c.win, c.play), play: c.play }))
+  const s = raw.summary || {}
+  return {
+    source: 'OP.GG', patch: meta && meta.version,
+    stats: s.average_stats ? { win: s.average_stats.win_rate, pick: s.average_stats.pick_rate, ban: s.average_stats.ban_rate, tier: s.average_stats.tier } : null,
+    runes,
+    spells: (best(raw.summoner_spells) || {}).ids || [],
+    starter: items(best(raw.starter_items)),
+    boots: items(best(raw.boots)),
+    core: top(raw.core_items, 3),
+    last: top(raw.last_items, 6),
+    skillMax: (best(raw.skill_masteries) || {}).ids || [],
+    skills: (best(raw.skills) || {}).order || [],
+    counters: counters.sort((a, b) => a.win - b.win)
+  }
+}
+
+function mainPosition(overview) {
+  const list = (overview && overview.positions) || []
+  const p = [...list].sort((a, b) => b.stats.role_rate - a.stats.role_rate)[0]
+  return p ? p.name.toLowerCase() : 'mid'
+}
+
+const runePage = (name, r) => ({ name: `${TAG}: ${name}`, primaryStyleId: r.primary, subStyleId: r.sub, selectedPerkIds: r.perks, current: true })
+const isOurs = title => String(title || '').startsWith(`${TAG}: `)
+
+function itemSet(name, championId, mode, b) {
+  const block = (type, ids) => ids && ids.length ? { type, hideIfSummonerSpell: '', showIfSummonerSpell: '', items: ids.map(id => ({ id: String(id), count: 1 })) } : null
+  const maps = mode === 'aram' ? [12] : [11]
+  const blocks = [
+    block('Começo', b.starter && b.starter.ids),
+    ...b.core.map((c, i) => block(i ? `Outra opção (${Math.round(c.win * 100)}% de vitória)` : 'Itens principais', c.ids)),
+    block('Botas', b.boots && b.boots.ids),
+    block('Final de jogo', [...new Set(b.last.flatMap(x => x.ids))])
+  ].filter(Boolean)
+  return {
+    title: `${TAG}: ${name}`, uid: `nexo-${championId}`, type: 'custom', mode: 'any', map: 'any',
+    associatedChampions: [championId], associatedMaps: maps, blocks,
+    preferredItemSlots: [], sortrank: 0, startedFrom: 'blank'
+  }
+}
+const mergeSets = (current, ours) => [ours, ...(current || []).filter(s => !isOurs(s.title))]
+
+const FLASH = 4
+function orderSpells(ids, flashKey) {
+  if (!ids || ids.length !== 2) return null
+  const [a, b] = ids
+  if (a !== FLASH && b !== FLASH) return [a, b]
+  const other = a === FLASH ? b : a
+  return flashKey === 'D' ? [FLASH, other] : [other, FLASH]
+}
+
+// Só dados do próprio jogador, já visíveis na tela dele. A build no painel é fixa e com opções:
+// as regras da Riot não permitem apps que ditam decisões durante a partida.
+function liveView(data, csGoal) {
+  const ap = data.activePlayer
+  if (!ap || !Array.isArray(data.allPlayers)) return null
+  const id = p => p.riotId || p.summonerName
+  const me = data.allPlayers.find(p => id(p) && id(p) === id(ap))
+  if (!me) return null
+  const mins = data.gameData.gameTime / 60
+  const { kills, deaths, assists, creepScore } = me.scores
+  return { champion: me.championName, kda: [kills, deaths, assists], csMin: mins >= 1 ? creepScore / mins : null, csGoal, support: toPosition(me.position) === 'support' }
+}
+
+const RIFT = [400, 420, 430, 440, 480, 490, 700]
+function matchSummary(g) {
+  const p = g.participants && g.participants[0]
+  if (!p) return null
+  const s = p.stats
+  const min = g.gameDuration / 60
+  const cs = (s.totalMinionsKilled || 0) + (s.neutralMinionsKilled || 0)
+  return {
+    id: g.gameId, when: g.gameCreation, championId: p.championId, queueId: g.queueId, rift: RIFT.includes(g.queueId), win: !!s.win,
+    remake: g.gameDuration < 300, k: s.kills, d: s.deaths, a: s.assists, cs, csMin: min ? cs / min : 0,
+    vision: s.visionScore || 0, visionMin: min ? (s.visionScore || 0) / min : 0, min,
+    items: [0, 1, 2, 3, 4, 5].map(i => s[`item${i}`]).filter(Boolean),
+    support: /SUPPORT/.test((p.timeline || {}).role || '')
+  }
+}
+
+function coach(matches, csGoal) {
+  const m = matches.filter(x => x.rift && !x.remake).slice(0, 10)
+  if (m.length < 3) return []
+  const avg = (l, f) => l.reduce((s, x) => s + f(x), 0) / l.length
+  const n = v => v.toFixed(1).replace('.', ',')
+  const tips = []
+  const lane = m.filter(x => !x.support)
+  if (lane.length >= 3) {
+    const cs = avg(lane, x => x.csMin)
+    tips.push({ ok: cs >= csGoal, title: 'Farm', text: `Média de ${n(cs)} por minuto. Sua meta é ${n(csGoal)}.` })
+  }
+  const d = avg(m, x => x.d)
+  tips.push({ ok: d <= 6, title: 'Mortes', text: `Média de ${n(d)} por partida. ${d <= 6 ? 'Continue assim.' : 'Tente ficar em 6 ou menos.'}` })
+  const v = avg(m, x => x.visionMin)
+  tips.push({ ok: v >= 0.8, title: 'Visão', text: `Média de ${n(v)} por minuto. ${v >= 0.8 ? 'Bom controle do mapa.' : 'Compre mais sentinelas de controle.'}` })
+  return tips
+}
+
+module.exports = { TAG, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, matchSummary, coach }

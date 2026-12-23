@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com http://127.0.0.1:*">
+<title>Nexo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav>
+  <div class="brand">Nexo</div>
+  <button data-tab="now">Agora</button>
+  <button data-tab="champs">Campeões</button>
+  <button data-tab="tiers">Melhores do patch</button>
+  <button data-tab="profile">Meu perfil</button>
+  <button data-tab="config">Ajustes</button>
+  <div class="update" id="update" hidden></div>
+  <div class="status" id="status"></div>
+</nav>
+<main id="main" tabindex="-1"></main>
+<div id="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>

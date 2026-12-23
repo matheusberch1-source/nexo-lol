@@ -1,0 +1,11 @@
+* { box-sizing:border-box; margin:0 }
+html,body { background:transparent; overflow:hidden }
+body { font:13px/1.35 "Segoe UI",system-ui,sans-serif; color:#eef3f9 }
+#o > div { background:rgba(13,17,24,.84); border-radius:8px; padding:11px 12px; margin-bottom:6px; font-variant-numeric:tabular-nums }
+.dim { color:#a3b0c2; font-size:12px } .good { color:#54d0bd } .warn { color:#f2c063 }
+.line { display:flex; gap:4px; align-items:center } .line + .line { margin-top:5px }
+.line .dim { width:54px } .line img { width:30px; height:30px; border-radius:4px }
+.order { display:flex; gap:2px; margin-top:5px }
+.order b { flex:1; text-align:center; font-size:11px; line-height:18px; border-radius:3px; background:#2a3443 }
+.order .R { background:#54d0bd; color:#08201c }
+.nums { display:flex; justify-content:space-between } .nums b { display:block; font-size:16px }

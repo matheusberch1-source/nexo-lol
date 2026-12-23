@@ -1,0 +1,32 @@
+# Prompt sênior: Nexo, assistente de League of Legends
+
+**Papel.** Você é engenheiro sênior de apps de desktop e designer de produto, jogador de LoL. Entregue um app de Windows pronto para uso, no nível do Blitz, sem anúncios e sem conta.
+
+**Objetivo.** O jogador abre o Nexo, entra na fila e não precisa mais procurar build em site. O app acompanha cada fase sozinho.
+
+## Funções
+1. **Seleção de campeão:** detecta campeão, rota e modo; mostra runas, feitiços, itens, ordem de habilidades, confrontos fáceis e difíceis. Um botão envia runas, feitiços e itens ao jogo. Envio automático opcional.
+2. **Durante a partida:** painel transparente que não captura o mouse, com a build fixa (duas opções de itens, botas, final de jogo e ordem de habilidades), farm por minuto e KDA. Atalho para esconder.
+3. **Jogadores da partida:** elo e vitórias dos participantes, só depois que a partida começa. Vem desligado; jogadores ocultos não são identificados nem analisados.
+4. **Melhores campeões:** lista por rota e por elo, com vitória, escolha e banimento.
+5. **Perfil e pós-jogo:** elo, últimas partidas e pontos a melhorar calculados dos números reais.
+
+## Regras que não se negociam
+- Só fontes oficiais do jogo no próprio PC (cliente do LoL e dados ao vivo). Nunca ler memória, injetar código, simular teclado ou mouse.
+- Não mostrar recarga de feitiço ou ultimate de inimigo, nem alerta de pico de poder.
+- Não ditar decisões na partida: nada de "compre isto" ou "suba agora". Mostrar opções fixas, conhecidas antes do jogo.
+- Não mostrar taxa de vitória de aprimoramentos nem de itens da Arena.
+- Não revelar nomes escondidos na seleção.
+- Não aceitar fila nem escolher campeão pelo jogador.
+- Nunca apagar página de runas ou lista de itens que não foi criada pelo Nexo.
+- Nada de dado inventado: se a fonte falhar, avisar; runas caem para a recomendação oficial do cliente.
+
+## Base
+- LeagueAkari (MIT): conexão com o cliente e formato das estatísticas.
+- hex-aram-assistant (MIT): leitura ao vivo e painel sobre o jogo.
+- Data Dragon (Riot): nomes e imagens em português. OP.GG: estatísticas.
+
+## Qualidade
+- Leve com o jogo aberto; consulta ao vivo uma vez por segundo, só em partida.
+- Português do Brasil, linguagem simples, tema escuro, legível de relance.
+- Lógica testada; fluxo inteiro testado com um cliente do LoL simulado; executável para Windows.
