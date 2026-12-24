@@ -6,7 +6,7 @@ const nameOf = id => (champ(id) || {}).name || '?'
 
 // Linha simples com marcação ao passar o mouse. pts: [{ x, y, tip }]
 function lineChart(pts, { zero = false, ticks, labels, title }) {
-  const W = 640, H = 200, L = 64, R = 14, T = 12, B = 26
+  const W = 640, H = 200, L = zero ? 64 : 116, R = 14, T = 12, B = 26
   let lo = Math.min(...pts.map(p => p.y)), hi = Math.max(...pts.map(p => p.y))
   if (zero) { hi = Math.max(1000, Math.abs(lo), Math.abs(hi)); lo = -hi } else if (hi - lo < 50) { lo -= 25; hi += 25 }
   const x0 = pts[0].x, x1 = pts[pts.length - 1].x, X = v => L + (x1 === x0 ? .5 : (v - x0) / (x1 - x0)) * (W - L - R), Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B)
@@ -56,7 +56,7 @@ async function openMatch(id) {
 }
 
 const LADDER = ['IRON', 'BRONZE', 'SILVER', 'GOLD', 'PLATINUM', 'EMERALD', 'DIAMOND']
-const stepName = v => { if (v >= 2800) return `Mestre+ ${Math.round(v - 2800)}`; const w = Math.max(0, Math.round(v)), t = Math.floor(w / 400); return `${ELO[LADDER[t]].slice(0, 4)}. ${['IV', 'III', 'II', 'I'][Math.floor((w - t * 400) / 100)]} ${w % 100}` }
+const stepName = v => { if (v >= 2800) return `Mestre+ ${Math.round(v - 2800)}`; const w = Math.max(0, Math.round(v)), t = Math.floor(w / 400); return `${ELO[LADDER[t]]} ${['IV', 'III', 'II', 'I'][Math.floor((w - t * 400) / 100)]} ${w % 100}` }
 function progressView(p) {
   const g = p.progress, rate = r => `${Math.round(r.wins / r.games * 100)}%`, out = []
   if (!g) return ''
