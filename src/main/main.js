@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, dialog, Tray, Menu, nativeImage, shell, clipboard, ClipboardItem } = require('electron')
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, dialog, Tray, Menu, nativeImage, shell, clipboard, ClipboardItem, Notification } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const L = require('./logic')
@@ -20,7 +20,11 @@ const BLOCKS = ['me', 'farm', 'tip', 'strong', 'gold', 'items', 'objectives', 's
 const isOrder = v => Array.isArray(v) && v.length === BLOCKS.length && BLOCKS.every(b => v.includes(b))
 const isSpot = v => v === null || (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite))
 const isSkins = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).length <= 400 && Object.entries(v).every(([k, n]) => /^\d+$/.test(k) && Number.isInteger(n) && n >= 0 && n < 1000)
+const isIds = max => v => Array.isArray(v) && v.length <= max && v.every(Number.isInteger)
+const ROLES = ['top', 'jungle', 'mid', 'adc', 'support']
+const isTop = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).every(([k, l]) => ROLES.includes(k) && isIds(3)(l))
 const SETTINGS = {
+  farmAt: ['hud', oneOf('hud', 'panel')], farmSpot: [null, isSpot], slim: [false, bool], keySlim: ['Ctrl+Shift+V', isKey], top3: [{}, isTop], wish: [[], isIds(300)], foundAlert: [true, bool], wishAlert: [true, bool],
   layout: ['row', oneOf('row', 'column')], oneClick: [false, bool],
   style: ['cards', oneOf('min', 'cards', 'full')], tipsAt: ['panel', oneOf('panel', 'split', 'strip')], tipSpot: [null, isSpot], smart: [false, bool], bigDead: [true, bool], order: [BLOCKS, isOrder], byRole: [true, bool], autoScale: [true, bool],
   tipLevel: ['normal', oneOf('new', 'normal', 'pro')], autoGoal: [true, bool], farmLook: ['ring', oneOf('ring', 'bar')], objRemind: [true, bool], follow: [true, bool], showGold: [true, bool], showObjectives: [true, bool], showMap: [true, bool], showChart: [true, bool], skins: [{}, isSkins], drift: [true, bool],
@@ -33,25 +37,25 @@ const SETTINGS = {
   theme: ['dark', oneOf('dark', 'light')], accent: ['verde', oneOf('verde', 'dourado', 'roxo', 'vermelho', 'azul')], font: [1, range(1, 1.5)], anim: [true, bool], art: [true, bool],
   tray: [true, bool], startup: [false, bool], popup: [true, bool], recap: [true, bool], region: ['global', oneOf('global', 'br', 'na', 'euw', 'kr', 'lan', 'las', 'jp', 'vn')], light: [false, bool], showTips: [true, bool], showStrong: [true, bool], remind: ['calm', oneOf('off', 'calm', 'normal')], remindSound: [false, bool], champTheme: [false, bool], welcomed: [false, bool]
 }
-const KEYS = ['keyHide', 'keyCycle', 'keyHold']
+const KEYS = ['keyHide', 'keyCycle', 'keyHold', 'keySlim']
 const DEFAULTS = { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v[0]])), folder: '' }
 const settingsFile = () => path.join(app.getPath('userData'), 'config.json')
 let settings = { ...DEFAULTS }
 const saveSettings = () => fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2))
 
 const client = new Client(() => settings.folder)
-let stats, catalog, win, overlay, aside = null, tray = null
+let stats, catalog, win, overlay, aside = null, farm = null, tray = null
 let overlayHidden = false, holdUntil = 0, quitting = false
 const store = name => ({
   file: path.join(app.getPath('userData'), name + '.json'), data: null,
   get() { if (!this.data) { try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.data = {} } } return this.data },
   save() { fs.writeFileSync(this.file, JSON.stringify(this.data)) }
 })
-let mine, history, elo, bought, notes, trails, last, reports
+let mine, history, elo, bought, notes, trails, last, reports, shelves
 const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], notes: {}, matchups: [], foes: null, face: null, version: global.nexo.version, update: null }
 
 const send = () => {
-  for (const w of [win, overlay, aside]) {
+  for (const w of [win, overlay, aside, farm]) {
     if (!w || w.isDestroyed() || (settings.light && w === win && !win.isVisible())) continue
     w.webContents.send('state', state)
   }
@@ -82,12 +86,13 @@ async function getBuild({ championId, position, mode, against, standard }) {
   }
 }
 
-async function importBuild({ build, rune = 0 }) {
+let ownSpells = false // você trocou os feitiços pelo Nexo nesta seleção
+async function importBuild({ build, rune = 0, auto }) {
   const c = catalog.data && catalog.data.champions[build.championId]
   const name = c ? c.name : 'Build'
   const jobs = [['Runas', () => client.applyRunes(name, build.runes[rune])]]
   if (build.core.length) jobs.push(['Itens', () => client.applyItems(name, build.championId, build.mode, build)])
-  if (state.phase === 'ChampSelect') jobs.push(['Feitiços', () => client.applySpells(build.spells, settings.flashKey)])
+  if (state.phase === 'ChampSelect' && !(auto && ownSpells)) jobs.push(['Feitiços', () => client.applySpells(build.spells, settings.flashKey)])
   const out = []
   for (const [what, run] of jobs) {
     try { await run(); out.push({ what, ok: true }) } catch (e) { out.push({ what, ok: false, error: e.message }) }
@@ -111,7 +116,7 @@ async function follow(championId, position, mode, locked) {
       if (buildKey === key) { state.buildError = e.message; setTimeout(() => { if (buildKey === key) buildKey = null }, 15000) }
     }
   }
-  if (settings.autoImport && locked && state.build && !state.imported && state.phase === 'ChampSelect') await importBuild({ build: state.build })
+  if (settings.autoImport && locked && state.build && !state.imported && state.phase === 'ChampSelect') await importBuild({ build: state.build, auto: true })
 }
 
 let mastery = { at: 0, list: [] }
@@ -284,7 +289,7 @@ function coachNow(data, me, champ, mode) {
 }
 const goalAtNow = (g, time) => L.goalAt(g, time / 60)
 
-let selectMode = null, lastSelection = null
+let gameMode = null, wearing = null, selectMode = null, lastSelection = null
 async function loadPlayers() {
   const s = await client.get('/lol-gameflow/v1/session')
   const teams = [s.gameData.teamOne || [], s.gameData.teamTwo || []]
@@ -311,6 +316,12 @@ async function tick() {
   state.connected = !!client.cred && phase !== null
   if (changed && phase !== 'InProgress') state.players = null
   if (changed && phase === 'ChampSelect' && settings.popup) popUp()
+  if (changed) {
+    state.found = phase === 'ReadyCheck'
+    if (state.found && settings.foundAlert) { popUp(); if (win && !win.isDestroyed()) win.flashFrame(true) } else if (win && !win.isDestroyed()) win.flashFrame(false)
+    if (phase === 'ChampSelect') ownSpells = false
+  }
+  if (state.connected && ['None', 'Lobby', 'Matchmaking', 'EndOfGame'].includes(phase)) checkWish().catch(() => {})
   if (phase === 'InProgress' && !game.id) game.id = ((await client.get('/lol-gameflow/v1/session').catch(() => ({}))).gameData || {}).gameId || null
   if (game.id && ['WaitingForStats', 'PreEndOfGame', 'EndOfGame', 'Lobby', 'None', 'Matchmaking'].includes(phase)) { const id = game.id; game.id = null; matchEnded(id).catch(() => {}) }
   checkService().catch(() => {})
@@ -318,10 +329,17 @@ async function tick() {
 
   if (phase === 'ChampSelect') {
     try {
-      if (changed || !selectMode) selectMode = L.modeOf((await client.get('/lol-gameflow/v1/session')).map.gameMode) || 'other'
+      if (changed || !selectMode) { gameMode = (await client.get('/lol-gameflow/v1/session')).map.gameMode; selectMode = L.modeOf(gameMode) || 'other' }
       const session = await client.get('/lol-champ-select/v1/session'), pure = L.selectionOf(session)
-      state.select = pure && { ...pure, pick: L.pickAction(session) }
+      state.select = pure && { ...pure, pick: L.pickAction(session), ban: L.banAction(session), gear: L.gearOf(session), gameMode }
       if (state.select && state.select.pick) state.select.can = await client.get('/lol-champ-select/v1/pickable-champion-ids').catch(() => null)
+      if (state.select && state.select.ban && state.select.ban.now) state.select.bannable = await client.get('/lol-champ-select/v1/bannable-champion-ids').catch(() => null)
+      const him = state.select && state.select.locked && state.select.gear && state.select.gear.canSkin ? state.select.championId : null
+      if (!wearing || wearing.id !== him) {
+        const l = him ? L.wardrobe(await client.get('/lol-champ-select/v1/skin-carousel-skins').catch(() => null), him) : []
+        wearing = l.length ? { id: him, list: l } : null
+      }
+      if (state.select) state.select.skins = wearing ? wearing.list : null
       if (state.select) {
         lastSelection = { ...state.select, mode: selectMode }
         state.select.mode = selectMode
@@ -331,7 +349,7 @@ async function tick() {
     } catch { /* a seleção pode fechar entre as consultas */ }
     const seen = (state.select && state.select.enemies) || []
     state.foes = catalog.data ? E.foes(seen, catalog.data.champions) : null
-  } else { state.select = null; selectMode = null; adviceKey = null; state.advice = null }
+  } else { state.select = null; selectMode = gameMode = wearing = null; adviceKey = null; state.advice = null }
 
   let data = null
   if (phase === 'InProgress' || phase === null || phase === 'Reconnect') { try { data = await live() } catch { /* carregando ou fora de partida */ } }
@@ -365,11 +383,33 @@ async function tick() {
 let shop = null
 async function prices() {
   if (shop && Date.now() - shop.at < 6e5) return shop.list
-  let l = await client.get('/lol-catalog/v1/items/CHAMPION_SKIN').catch(() => null)
-  if (!Array.isArray(l) || !l.length) l = await client.get(`/lol-store/v1/catalog?inventoryType=${encodeURIComponent('["CHAMPION_SKIN"]')}`).catch(() => null)
+  let l = await client.get('/lol-catalog/v1/items/CHAMPION_SKIN', 20000).catch(() => null)
+  if (!Array.isArray(l) || !l.length) l = await client.get(`/lol-store/v1/catalog?inventoryType=${encodeURIComponent('["CHAMPION_SKIN"]')}`, 20000).catch(() => null)
   if (!Array.isArray(l) || !l.length) return null
   shop = { at: Date.now(), list: L.skinPrices(l) }
   return shop.list
+}
+async function readShelf() {
+  if (!state.connected) { const old = shelves.get().last; return old ? { ...old, sales: [], old: true, wish: (old.wish || []).filter(s => settings.wish.includes(s.id)).map(s => ({ ...s, price: undefined })) } : null }
+  const me = await client.get('/lol-summoner/v1/current-summoner')
+  const [list, p, m] = await Promise.all([client.get(`/lol-champions/v1/inventories/${Number(me.summonerId)}/skins-minimal`, 20000), prices(), loadMastery().catch(() => [])])
+  const out = L.collection(list, p, m, settings.wish)
+  shelves.get().last = { ...out, at: Date.now() }; shelves.save()
+  return out
+}
+// Skin da sua lista que entrou em promoção: avisa uma vez por promoção.
+let wishAt = 0
+async function checkWish(force) {
+  if (!settings.wish.length || !settings.wishAlert) { state.wishSale = []; return }
+  if (!force && Date.now() - wishAt < 20 * 60e3) return
+  wishAt = Date.now()
+  try {
+    const on = (await readShelf()).wish.filter(s => !s.owned && s.price && s.price.was), seen = shelves.get().seen || {}
+    state.wishSale = on.map(s => ({ id: s.id, championId: s.championId, name: s.name, rp: s.price.rp, was: s.price.was }))
+    const fresh = on.filter(s => seen[s.id] !== String(s.price.until))
+    shelves.get().seen = Object.fromEntries(on.map(s => [s.id, String(s.price.until)])); shelves.save(); send()
+    if (fresh.length && Notification.isSupported()) { const n = new Notification({ title: 'Skin da sua lista em promoção', body: fresh.map(s => `${s.name}: ${s.price.rp} RP`).join('\n') }); n.on('click', openMain); n.show() }
+  } catch { wishAt = Date.now() - 18 * 60e3 }
 }
 let pending = null
 async function findUpdate() {
@@ -382,7 +422,7 @@ async function findUpdate() {
 }
 async function loop() {
   try { await tick() } catch (e) { console.error(e) }
-  setTimeout(loop, state.live || state.phase === 'ChampSelect' ? (settings.light ? 2500 : 1000) : 3000)
+  setTimeout(loop, state.live || state.phase === 'ChampSelect' ? (settings.light ? 2500 : 1000) : ['Matchmaking', 'ReadyCheck'].includes(state.phase) ? 1000 : 3000)
 }
 
 const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: true, nodeIntegration: false }
@@ -400,7 +440,8 @@ function popUp() {
 const openMain = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); send() }
 // Sessão separada: o tamanho do texto da janela não pode mudar o do painel.
 function panelWindow(hash) {
-  const w = new BrowserWindow({ width: 290, height: 700, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: hash ? 'Nexo, dicas na partida' : 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
+  const w = new BrowserWindow({ width: 290, height: 700, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: hash === 'farm' ? 'Nexo, farm na partida' : hash ? 'Nexo, dicas na partida' : 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
+  w.on('page-title-updated', e => e.preventDefault())
   w.setIgnoreMouseEvents(!state.moving); w.setAlwaysOnTop(true, 'screen-saver')
   w.loadFile(path.join(__dirname, '../ui/overlay.html'), hash ? { hash } : undefined)
   lockdown(w)
@@ -411,6 +452,9 @@ function wantAside() {
   const on = settings.tipsAt !== 'panel'
   if (on && !aside) aside = panelWindow('dicas')
   if (!on && aside) { const w = aside; aside = null; w.destroy() }
+  const hud = settings.farmAt === 'hud'
+  if (hud && !farm) farm = panelWindow('farm')
+  if (!hud && farm) { const w = farm; farm = null; w.destroy() }
 }
 function createWindows() {
   const icon = nativeImage.createFromDataURL(ICON)
@@ -458,11 +502,13 @@ function placeWindow(w, on, box, spot) {
 function placeOverlay() {
   const wanted = settings.hold ? Date.now() < holdUntil : !overlayHidden
   const on = state.moving || (settings.overlay && wanted && !!state.live && (!settings.smart || settings.hold || timely(state.live)))
-  const big = state.live && state.live.dead != null && settings.bigDead && settings.tipsAt !== 'strip'
+  const big = state.live && state.live.dead != null && settings.bigDead && !settings.slim && settings.tipsAt !== 'strip'
+  // O farm fica logo abaixo do contador do próprio LoL, no canto direito de cima.
+  placeWindow(farm, on, (b, k) => [b.width - Math.round(236 * k) - 6, Math.round(38 * k), Math.round(236 * k), Math.round((state.moving ? 84 : 56) * k)], settings.farmSpot)
   // O completo e o painel grande usam duas colunas.
   if (settings.layout === 'row') {
     const at = (b, k) => Math.min(Math.round(980 * k), b.width - 16), x = (b, w) => (left0 ? 8 : b.width - w - 8), left0 = settings.corner === 'left'
-    placeWindow(overlay, on, (b, k) => [x(b, at(b, k)), 6, at(b, k), Math.round(230 * k)], settings.spot)
+    placeWindow(overlay, on, (b, k) => [x(b, at(b, k)), left0 || !farm ? 6 : Math.round(100 * k), at(b, k), Math.round(230 * k)], settings.spot)
     placeWindow(aside, on, (b, k) => (settings.tipsAt === 'strip' ? [x(b, Math.round(760 * k)), Math.round(90 * k), Math.round(760 * k), Math.round(76 * k)] : [left0 ? b.width - Math.round(290 * k) - 12 : 12, Math.round(b.height * 0.2), Math.round(290 * k), Math.round(760 * k)]), settings.tipSpot)
     return
   }
@@ -475,11 +521,12 @@ function movePanel(on) {
     const o = overlay.getBounds(), d = screen.getDisplayMatching(o)
     settings.spot = [o.x - d.bounds.x, o.y - d.bounds.y]
     if (aside) { const a = aside.getBounds(); if (screen.getDisplayMatching(a).id === d.id) settings.tipSpot = [a.x - d.bounds.x, a.y - d.bounds.y] }
+    if (farm) { const a = farm.getBounds(); if (screen.getDisplayMatching(a).id === d.id) settings.farmSpot = [a.x - d.bounds.x, a.y - d.bounds.y] }
     settings.display = d.id === screen.getPrimaryDisplay().id ? '' : String(d.id)
     saveSettings()
   }
   state.moving = !!on
-  for (const w of [overlay, aside]) if (w) w.setIgnoreMouseEvents(!on)
+  for (const w of [overlay, aside, farm]) if (w) w.setIgnoreMouseEvents(!on)
   placeOverlay(); send()
 }
 
@@ -489,7 +536,7 @@ let holdTimer
 const holding = () => { holdUntil = Date.now() + 900; placeOverlay(); clearTimeout(holdTimer); holdTimer = setTimeout(placeOverlay, 920) }
 function registerKeys() {
   globalShortcut.unregisterAll()
-  const act = { keyHide: () => { overlayHidden = !overlayHidden; placeOverlay() }, keyCycle: cycle, keyHold: holding }
+  const act = { keyHide: () => { overlayHidden = !overlayHidden; placeOverlay() }, keyCycle: cycle, keyHold: holding, keySlim: () => { settings.slim = !settings.slim; saveSettings(); placeOverlay(); send() } }
   for (const k of KEYS) {
     if (k === (settings.hold ? 'keyHide' : 'keyHold')) { state.keys[k] = true; continue }
     try { state.keys[k] = globalShortcut.register(settings[k], act[k]) } catch { state.keys[k] = false }
@@ -500,7 +547,9 @@ function applySetting(key) {
   if (key === 'corner' || key === 'display') { settings.spot = null; saveSettings() }
   if (key === 'corner' || key === 'display' || key === 'tipsAt') { settings.tipSpot = null; saveSettings() }
   if (key === 'layout') { settings.spot = settings.tipSpot = null; saveSettings() }
-  if (key === 'tipsAt') wantAside()
+  if (['corner', 'display', 'layout', 'farmAt'].includes(key)) { settings.farmSpot = null; saveSettings() }
+  if (key === 'tipsAt' || key === 'farmAt') wantAside()
+  if (key === 'wish' || key === 'wishAlert') checkWish(true).then(send, () => {})
   if (key === 'follow') pinned = false
   if (key === 'favs') setFace().catch(() => {})
   if (key === 'theme') bar()
@@ -595,6 +644,34 @@ const calls = {
     await client.request('PATCH', `/lol-champ-select/v1/session/actions/${a.id}`, { championId: id, completed: !!lock }).catch(() => { throw new Error('O LoL não aceitou essa escolha. Tente pelo jogo.') })
     if (state.select) { state.select.championId = id; if (lock) { state.select.locked = true; state.select.pick = null } send() }
   },
+  // Marca o banimento no LoL; lock confirma. Só com o clique do jogador.
+  async ban({ id, lock }) {
+    if (!catalog.data || !catalog.data.champions[id]) throw new Error('Campeão desconhecido.')
+    const session = await client.get('/lol-champ-select/v1/session').catch(() => { throw new Error('A seleção de campeão não está aberta.') }), a = L.banAction(session)
+    if (!a || !a.now) throw new Error('Agora não é hora de banir.')
+    const can = await client.get('/lol-champ-select/v1/bannable-champion-ids').catch(() => null)
+    if (Array.isArray(can) && can.length && !can.includes(id)) throw new Error('Esse campeão não pode ser banido agora.')
+    await client.request('PATCH', `/lol-champ-select/v1/session/actions/${a.id}`, { championId: id, completed: !!lock }).catch(() => { throw new Error('O LoL não aceitou esse banimento. Tente pelo jogo.') })
+    if (state.select && state.select.ban) { if (lock) state.select.ban = null; else state.select.ban.championId = id; send() }
+  },
+  async wear(id) {
+    if (!wearing || !wearing.list.some(s => s.id === id || s.kids.includes(id))) throw new Error('Essa skin não está liberada para você.')
+    await client.request('PATCH', '/lol-champ-select/v1/session/my-selection', { selectedSkinId: id }).catch(() => { throw new Error('O LoL não aceitou a skin. Tente pelo jogo.') })
+    if (state.select && state.select.gear) { state.select.gear.skin = id; send() }
+  },
+  async spells([a, b]) {
+    const ok = id => catalog.data && catalog.data.spells[id] && (catalog.data.spells[id].modes || []).includes(gameMode)
+    if (state.phase !== 'ChampSelect' || a === b || !ok(a) || !ok(b)) throw new Error('Esses feitiços não servem neste modo.')
+    await client.request('PATCH', '/lol-champ-select/v1/session/my-selection', { spell1Id: a, spell2Id: b }).catch(() => { throw new Error('O LoL não aceitou esse feitiço. Ele pode exigir um nível maior.') })
+    ownSpells = true
+    if (state.select && state.select.gear) { state.select.gear.spells = [a, b]; send() }
+  },
+  async bench(id) {
+    if (!state.select || !state.select.gear || !(state.select.gear.bench || []).includes(id)) throw new Error('Esse campeão já saiu do banco.')
+    await client.request('POST', `/lol-champ-select/v1/session/bench/swap/${Number(id)}`).catch(() => { throw new Error('Não deu para trocar. Outra pessoa pode ter pego antes.') })
+  },
+  shelf: readShelf,
+  async mastery() { return L.nearMastery(await loadMastery()) },
   async skins(id) {
     const me = await client.get('/lol-summoner/v1/current-summoner'), [l, p] = await Promise.all([client.get(`/lol-champions/v1/inventories/${Number(me.summonerId)}/champions/${Number(id)}/skins`), prices()])
     return L.skinShelf(Number(id), l, p)
@@ -665,6 +742,7 @@ app.whenReady().then(async () => {
   mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras'); notes = store('notas'); trails = store('trilhas'); last = store('perfil'); reports = store('relatos')
   state.notes = notes.get(); listMatchups()
   { const p = last.get().profile; if (p) recent = p.matches || [] }
+  shelves = store('colecao'); if (process.platform === 'win32') app.setAppUserModelId('app.nexo.lol')
   createWindows(); wantAside(); freshIcon()
   registerKeys()
   const auto = () => findUpdate().catch(() => {})

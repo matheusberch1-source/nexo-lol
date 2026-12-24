@@ -1,5 +1,5 @@
 // Painel sobre o jogo. A mesma página serve ao painel e à janela separada de dicas (#dicas).
-const ASIDE = location.hash === '#dicas'
+const ASIDE = location.hash === '#dicas', FARM = location.hash === '#farm'
 let C = null, drawn = '', said = '', lastTip = ''
 function beep() { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 740; g.gain.setValueAtTime(.05, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .35); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .36); o.onended = () => a.close() } catch { /* sem som */ } }
 const o = document.getElementById('o')
@@ -103,26 +103,37 @@ const block = {
 const STYLE = { min: ['me', 'farm', 'tip'], cards: ['me', 'farm', 'tip', 'strong', 'gold', 'items', 'objectives', 'skills'], full: ['me', 'farm', 'tip', 'strong', 'gold', 'items', 'objectives', 'map', 'skills', 'chart'] }
 const SPLIT = ['tip', 'strong', 'objectives', 'map']
 function blocksFor(s, l, f, style) {
+  if (f.farmAt === 'hud') return blocksOf(s, l, f, style).filter(b => b !== 'farm')
+  return blocksOf(s, l, f, style)
+}
+function blocksOf(s, l, f, style) {
   let keep = STYLE[style], order = f.order
   if (f.byRole && style === 'cards') {
     if (l.role === 'support') { keep = [...keep, 'map']; order = ['me', 'farm', 'tip', 'map', ...order.filter(b => !['me', 'farm', 'tip', 'map'].includes(b))] }
     if (l.role === 'jungle') order = ['me', 'farm', 'tip', 'objectives', ...order.filter(b => !['me', 'farm', 'tip', 'objectives'].includes(b))]
   }
+  if (f.slim) keep = ['farm', 'tip']
   if (f.tipsAt === 'split') keep = keep.filter(b => SPLIT.includes(b) === ASIDE)
   if (f.tipsAt === 'strip') keep = ASIDE ? [] : keep.filter(b => b !== 'tip')
   return order.filter(b => keep.includes(b))
 }
 // Barra deitada: os mesmos dados em peças baixas. A segunda fileira só entra no Completo e enquanto você renasce.
+// Os números do farm (ou da visão, no suporte), para a barra e para o quadro abaixo do farm do LoL.
+function farmOf(l, f) {
+  if (!f.showNumbers || !l.mode) return null
+  const sup = l.role === 'support' && f.byRole, m = !sup && l.farm
+  if (!m && (!Number.isInteger(l.vision) || l.visionGoal === null)) return null
+  const v = m ? m.cs : l.vision, need = m ? m.need : l.visionGoal, left = Math.max(0, need - v)
+  const sub = m && l.ten && l.ten.result === undefined && l.ten.secs <= 120 ? `10 min em ${clock(l.ten.secs)}` : m && l.rival ? `${l.rival.diff > 0 ? '+' : l.rival.diff < 0 ? '−' : ''}${Math.abs(l.rival.diff)} contra ${esc(l.rival.name)}` : m ? '' : 'visão'
+  return { v, need, left, sub, what: m ? 'farm' : 'visão' }
+}
+function hud(l, f) {
+  const m = farmOf(l, f)
+  return m ? `<div class="b hud"><div><span><b class="n">${m.v}</b> de ${m.need}</span><b class="${m.left ? 'warn' : 'good'}">${m.left ? `faltam ${m.left}` : 'na meta'}</b><small>${m.sub}</small></div>${barOf(m.need ? m.v / m.need : 1, !m.left)}</div>` : ''
+}
 const bit = {
   me: (s, l, f) => (f.showNumbers ? `${l.id ? `<span class="pt">${face(l.id)}<i>${l.level}</i></span>` : ''}<span><b class="n">${l.kda.join('/')}</b><small>${l.dead != null ? `volta em ${l.dead}s` : l.objectives && l.objectives.buff ? `${esc(l.objectives.buff.name)} ${clock(l.objectives.buff.secs)}` : l.csMin != null && l.role !== 'support' ? `${n1(l.csMin)} por min` : 'A/M/A'}</small></span>` : ''),
-  farm(s, l, f) {
-    if (!f.showNumbers || !l.mode) return ''
-    const sup = l.role === 'support' && f.byRole, m = !sup && l.farm
-    if (!m && (!Number.isInteger(l.vision) || l.visionGoal === null)) return ''
-    const v = m ? m.cs : l.vision, need = m ? m.need : l.visionGoal, left = Math.max(0, need - v)
-    const sub = m && l.ten && l.ten.result === undefined && l.ten.secs <= 120 ? `10 min em ${clock(l.ten.secs)}` : m && l.rival ? `${l.rival.diff > 0 ? '+' : l.rival.diff < 0 ? '−' : ''}${Math.abs(l.rival.diff)} contra ${esc(l.rival.name)}` : `meta ${need}`
-    return `${ringOf(v, need, !left, v, m ? 'farm' : 'visão')}<span><b class="${left ? 'warn' : 'good'}">${left ? `faltam ${left}` : 'na meta'}</b><small>${sub}</small></span>`
-  },
+  farm(s, l, f) { const m = farmOf(l, f); return m ? `${ringOf(m.v, m.need, !m.left, m.v, m.what)}<span><b class="${m.left ? 'warn' : 'good'}">${m.left ? `faltam ${m.left}` : 'na meta'}</b><small>${m.sub && m.sub !== 'visão' ? m.sub : `meta ${m.need}`}</small></span>` : '' },
   tip(s, l, f) { const t = f.showTips && l.tip; return t ? `${ic(KIND[t.tag] || KIND[t.kind] || 'zap')}<p><b>${esc(t.kind)}</b> ${esc(t.text)}</p>` : '' },
   strong(s, l, f) {
     const st = f.showStrong && l.strong, g = (st && st.options[0]) || (f.showStrong && (l.team || [])[0])
@@ -133,15 +144,15 @@ const bit = {
 }
 function row(s, l, f, style, dead) {
   const jungle = l.role === 'jungle' && f.byRole, first = style === 'min' ? ['me', 'farm', 'tip'] : ['me', 'farm', 'tip', 'gold', 'strong', 'items'], under = ['items', 'objectives', 'skills', 'map']
-  const out = f.tipsAt === 'panel' ? [] : ['tip'], list = f.order.filter(b => first.includes(b) && !out.includes(b))
+  const out = [...(f.tipsAt === 'panel' ? [] : ['tip']), ...(f.farmAt === 'hud' ? ['farm'] : []), ...(f.slim ? ['me', 'gold', 'strong', 'items'] : [])], list = f.order.filter(b => first.includes(b) && !out.includes(b))
   const one = list.map(b => { const h = bit[b](s, l, f); return h ? `<div class="b b-${b}" data-b="${b}">${h}</div>` : '' }).join('')
-  const two = dead || style === 'full' ? f.order.filter(b => under.includes(b)) : jungle && style === 'cards' ? ['objectives'] : []
+  const two = f.slim ? [] : dead || style === 'full' ? f.order.filter(b => under.includes(b)) : jungle && style === 'cards' ? ['objectives'] : []
   const more = two.map(b => { const h = block[b](s, l, f, style); return h ? `<div class="b b-${b}" data-b="${b}">${h}</div>` : '' }).join('')
   return `<div class="r">${one}</div>${more ? `<div class="r two">${more}</div>` : ''}`
 }
 function strip(l, f) {
-  const m = l.role === 'support' && f.byRole ? null : l.farm, t = f.showTips && l.tip
-  return `<div class="strip">${m ? `<span class="${m.left ? 'warn' : 'good'}"><b>${m.cs}</b>${m.left ? ` faltam ${m.left}` : ' na meta'}</span>` : Number.isInteger(l.vision) ? `<span><b>${l.vision}</b> de ${l.visionGoal} de visão</span>` : ''}${t ? `<span class="t">${ic(KIND[t.tag] || KIND[t.kind] || 'zap', 's')}<span><b>${esc(t.kind)}</b> ${esc(t.text)}</span></span>` : ''}</div>`
+  const m = f.farmAt === 'hud' || (l.role === 'support' && f.byRole) ? null : l.farm, t = f.showTips && l.tip
+  return `<div class="strip">${m ? `<span class="${m.left ? 'warn' : 'good'}"><b>${m.cs}</b>${m.left ? ` faltam ${m.left}` : ' na meta'}</span>` : f.farmAt !== 'hud' && Number.isInteger(l.vision) ? `<span><b>${l.vision}</b> de ${l.visionGoal} de visão</span>` : ''}${t ? `<span class="t">${ic(KIND[t.tag] || KIND[t.kind] || 'zap', 's')}<span><b>${esc(t.kind)}</b> ${esc(t.text)}</span></span>` : ''}</div>`
 }
 async function show(s) {
   if (s.catalogReady && !C) C = (await window.nexo.call('catalog')).value
@@ -149,7 +160,13 @@ async function show(s) {
   r.dataset.accent = f.accent; const own = f.champTheme && s.face && s.face.hue !== null; r.dataset.own = own ? 'on' : 'off'; if (own) r.style.setProperty('--hue', s.face.hue); r.style.setProperty('--a', f.opacity); r.dataset.anim = f.anim && !f.light ? 'on' : 'off'; document.body.classList.toggle('moving', s.moving)
   const l = s.live || (s.moving ? sample(f) : null)
   if (!l) return
-  const dead = l.dead !== null && l.dead !== undefined && f.bigDead && f.tipsAt !== 'strip', style = dead ? 'full' : f.style
+  if (FARM) {
+    document.body.className = ['farmbox', s.moving && 'moving'].filter(Boolean).join(' ')
+    const h = `${s.moving ? '<div class="grab">Arraste para mover</div>' : ''}${hud(l, f)}`
+    if (h !== drawn) { o.innerHTML = h; drawn = h }
+    return
+  }
+  const dead = !f.slim && l.dead !== null && l.dead !== undefined && f.bigDead && f.tipsAt !== 'strip', style = dead ? 'full' : f.style
   const flat = f.layout === 'row' && !ASIDE
   document.body.className = [flat && 'flat', s.moving && 'moving', dead && 'dead', 'st-' + style, ASIDE && 'aside', ASIDE && f.tipsAt === 'strip' && 'top'].filter(Boolean).join(' ')
   if (!ASIDE && l.remind && l.remind !== said && f.remindSound) beep()

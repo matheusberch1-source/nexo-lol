@@ -55,3 +55,6 @@ table { width:100%; border-collapse:collapse } td { text-align:center; font:700 
 .flat .r.two > .b { height:auto; display:block; padding:7px 10px } .flat .two .line + .line { margin-top:3px } .flat .two .line img { width:24px; height:24px } .flat .two .b-map .map svg { width:84px } .flat .two .b-map { max-width:230px } .flat .two .b-map small,.flat .two .b-map .dim { white-space:normal; font-size:11px } .flat .two .b-skills { width:270px } .flat .two td { padding:0 8px; font-size:15px }
 .flat #o > .remind,.flat #o > .grab { width:fit-content; padding:3px 12px; margin-bottom:4px; font-size:13px }
 .flat.st-full:not(.aside) #o { columns:auto }
+
+/* farm logo abaixo do farm do LoL */
+.farmbox { font-size:13px; line-height:1.2 } .farmbox #o { width:100% } .farmbox .hud { padding:6px 10px 7px; border-radius:8px; margin:0; background:rgba(11,13,18,var(--a)); border:1px solid rgba(255,255,255,.08); font-variant-numeric:tabular-nums } .farmbox .hud > div { display:flex; align-items:baseline; gap:4px 10px; flex-wrap:nowrap; white-space:nowrap } .farmbox .n { font:700 18px/1 "Barlow Condensed" } .farmbox small { margin-left:auto; overflow:hidden; text-overflow:ellipsis; font-size:12px } .farmbox .bar { height:4px; margin-top:4px } .farmbox .grab { padding:3px 12px; margin-bottom:4px; font-size:13px; width:fit-content }

@@ -66,11 +66,11 @@ class Client {
     if (!this.cred) return null
     try { return await this.get('/lol-gameflow/v1/gameflow-phase') } catch { return null }
   }
-  request(method, url, body) {
+  request(method, url, body, timeout) {
     if (!this.cred) return Promise.reject(new Error('Abra o cliente do LoL.'))
-    return local({ port: this.cred.port, auth: this.cred.password, method, url, body })
+    return local({ port: this.cred.port, auth: this.cred.password, method, url, body, timeout })
   }
-  get(url) { return this.request('GET', url) }
+  get(url, timeout) { return this.request('GET', url, undefined, timeout) }
 
   async applyRunes(name, rune) {
     const pages = await this.get('/lol-perks/v1/pages')
@@ -125,7 +125,7 @@ function whyItem(tags, desc) {
   ].filter(Boolean)
   return l.slice(0, 2).join(' e ')
 }
-const SCHEMA = 5
+const SCHEMA = 6
 class Catalog {
   constructor(dir) { this.file = path.join(dir, 'catalogo.json'); this.data = null }
   async load() {
@@ -142,7 +142,7 @@ class Catalog {
       runes[s.id] = { name: s.name, img: `${DDRAGON}/cdn/img/${s.icon}` }
       s.slots.forEach((slot, n) => slot.runes.forEach(r => { runes[r.id] = { name: r.name, desc: plain(r.longDesc), img: `${DDRAGON}/cdn/img/${r.icon}`, keystone: n === 0 } }))
     }
-    for (const s of Object.values(sp.data)) spells[s.key] = { name: s.name, img: `${base}/img/spell/${s.image.full}` }
+    for (const s of Object.values(sp.data)) spells[s.key] = { modes: s.modes || [], name: s.name, img: `${base}/img/spell/${s.image.full}` }
     this.data = { schema: SCHEMA, map: `${base}/img/map/map11.png`, version, champions, items, runes, spells, trees }
     fs.writeFileSync(this.file, JSON.stringify(this.data))
     return this.data

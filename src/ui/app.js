@@ -31,14 +31,15 @@ const views = {
   match: () => matchPage(),
   patch: () => patchPage(),
   learn: () => learnPage(),
-  now() { return service() + (S.select ? teamsView() + pickView() : '') + views.main() },
+  skins: () => skinsHome(),
+  now() { return service() + foundView() + wishView() + (S.select ? teamsView() + pickView() + benchView() + gearView() : '') + views.main() },
   main() {
     const b = S.build
     if (S.players || S.live || ['GameStart', 'InProgress', 'Reconnect'].includes(S.phase)) return notesFor(S.foes ? S.foes.ids : []) + foesView() + (S.players ? playersView() : '') + (b ? buildView(b) : S.live ? empty('Partida em andamento', S.buildError || 'Buscando a build do seu campeão.') : empty('Carregando a partida', 'O painel aparece sobre o jogo quando ela começar.'))
     if (S.select) {
       const tips = adviceView() + notesFor(S.select.enemies) + foesView()
       if (b) return tips + buildView(b)
-      if (tips || S.select.pick) return tips + (S.select.championId ? `<p class="dim">${esc(S.buildError || (S.select.mode === 'other' ? 'O Nexo ainda não tem builds para este modo.' : 'Buscando a build…'))}</p>` : '')
+      if (tips || S.select.pick || S.select.ban || S.select.gear) return tips + (S.select.championId ? `<p class="dim">${esc(S.buildError || (S.select.mode === 'other' ? 'O Nexo ainda não tem builds para este modo.' : 'Buscando a build…'))}</p>` : '')
       if (S.buildError) return empty('Sem estatísticas', S.buildError + ' Vou tentar de novo sozinho.')
       if (S.select.mode === 'other') return empty('Modo sem estatísticas', 'O Nexo ainda não tem builds para este modo.')
       return S.select.championId ? empty('Buscando a build', 'Só um instante.') : empty('Escolha seu campeão', 'A build aparece aqui assim que você selecionar.')
@@ -53,7 +54,7 @@ const views = {
       const page = ui.sub === 'skills' ? skillsPage(ui.champ) : ui.sub === 'duel' ? duelPage(ui.champ) : ui.sub === 'trail' ? trailPage(ui.champ) : ui.sub === 'skins' ? skinsPage(ui.champ) : ui.build ? buildView(ui.build, false) : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-again>Tentar de novo</button>') : skel()
       return `<div class="tabs"><button class="plain" data-back>${ic('chevron-left', 's')}Voltar</button>${roleTabs(on, 'pos', { aram: 'ARAM' })}</div>${champHead(ui.champ, ui.build && ui.sub === 'build' ? shown(ui.build) : ui.build)}<div class="seg">${seg.map(([k, v]) => `<button class="${ui.sub === k ? 'on' : ''}" data-sub="${k}">${v}</button>`).join('')}</div>${page}`
     }
-    return `<div class="head"><h1 class="grow">Campeões</h1><input type="search" id="q" placeholder="Buscar campeão" aria-label="Buscar campeão" value="${esc(ui.q)}"></div><div class="tabs">${Object.entries(CLASS).map(([k, v]) => `<button class="plain ${more.cls === k ? 'on' : ''}" data-cls="${k}" aria-pressed="${more.cls === k}">${v}</button>`).join('')}<button class="plain ${more.easy ? 'on' : ''}" data-easy aria-pressed="${more.easy}">Fáceis de aprender</button></div><div class="grid" id="grid">${gridHtml()}</div>`
+    return `<div class="head"><h1 class="grow">Campeões</h1><input type="search" id="q" placeholder="Buscar campeão" aria-label="Buscar campeão" value="${esc(ui.q)}"></div><div class="tabs">${Object.entries(CLASS).map(([k, v]) => `<button class="plain ${more.cls === k ? 'on' : ''}" data-cls="${k}" aria-pressed="${more.cls === k}">${v}</button>`).join('')}<button class="plain ${more.easy ? 'on' : ''}" data-easy aria-pressed="${more.easy}">Fáceis de aprender</button></div>${topsView()}<div class="grid" id="grid">${gridHtml()}</div>`
   },
   tiers() {
     const t = ui.tiers
@@ -112,10 +113,10 @@ function draw() {
   if (document.activeElement && document.activeElement.tagName === 'TEXTAREA' && main.contains(document.activeElement)) return
   if (html === drawn) return
   // Mantém a busca e a rolagem da lista de escolha enquanto a seleção muda.
-  const q = document.activeElement && document.activeElement.id === 'pq' ? document.activeElement.selectionStart : null, y = $('#pgrid') ? $('#pgrid').scrollTop : 0
+  const el = document.activeElement, box = el && el.type === 'search' && main.contains(el) ? '#' + el.id : null, q = box && el.selectionStart, y = $('#pgrid') ? $('#pgrid').scrollTop : 0
   main.innerHTML = html; drawn = html
   if ($('#pgrid')) $('#pgrid').scrollTop = y
-  if (q !== null && $('#pq')) { $('#pq').focus(); $('#pq').setSelectionRange(q, q) }
+  if (box && $(box)) { $(box).focus(); $(box).setSelectionRange(q, q) }
 }
 async function openChamp(id, pos, mode) {
   if (ui.champ !== id || tab !== 'champs') { ui.sub = 'build'; more.vs = null; more.vsData = null }
@@ -222,8 +223,10 @@ async function onState(s) {
   const was = S
   S = s
   if (s.catalogReady && !C) C = await call('catalog')
-  if (was && s.select && !was.select) { tab = 'now'; resetPick() }
+  if (was && s.select && !was.select) { tab = 'now'; resetPick(); Object.assign(choose, { q: '', pos: '', want: null, slot: null }) }
+  else if (s.found && !(was && was.found)) tab = 'now'
   else if (tab === 'now' && was && (was.build && was.build.championId) !== (s.build && s.build.championId)) resetPick()
+  foundCheck()
   if (!was && !s.settings.welcomed) welcome()
   if (s.connected && !(was && was.connected) && home.asked) refreshHome()
   if (was && s.finished && s.finished !== was.finished) refreshHome()

@@ -48,6 +48,28 @@ test('escolha: acha só a sua ação e sabe se é a sua vez', () => {
 })
 test('skins: suas, preço, promoção e fora da loja', () => {
   const rp = cost => [{ currency: 'RP', cost }], p = L.skinPrices([{ itemId: 103001, prices: rp(975) }, { itemId: 103002, prices: rp(1350), sale: { endDate: '2999-01-01', prices: rp(675) } }, { itemId: 103003, active: false, prices: rp(520) }, { itemId: 103004, prices: [{ currency: 'IP', cost: 9 }] }, { itemId: 103006, prices: [{ currency: 'RP', cost: 750, sale: { endDate: '2999-01-01', cost: 375 } }] }, { itemId: 103005, prices: rp(1820), sale: { endDate: '2020-01-01', prices: rp(900) } }])
-  assert.deepEqual(p, { 103001: { rp: 975, was: null }, 103002: { rp: 675, was: 1350 }, 103003: null, 103004: null, 103005: { rp: 1820, was: null }, 103006: { rp: 375, was: 750 } })
+  assert.deepEqual(p, { 103001: { rp: 975, was: null }, 103002: { rp: 675, was: 1350, until: '2999-01-01' }, 103003: null, 103004: null, 103005: { rp: 1820, was: null }, 103006: { rp: 375, was: 750, until: '2999-01-01' } })
   const s = L.skinShelf(103, [{ id: 103001, ownership: { owned: true } }, { id: 103002 }, { id: 104001 }], p); assert.deepEqual(Object.keys(s), ['1', '2']); assert.equal(s[1].owned, true); assert.equal(s[2].price.rp, 675); assert.equal(L.skinShelf(103, [{ id: 103002 }], null)[2].price, undefined)
+})
+
+test('banimento: só a sua ação, e só enquanto não confirmou', () => {
+  const s = { localPlayerCellId: 2, actions: [[{ id: 1, actorCellId: 1, type: 'ban', isInProgress: true }, { id: 2, actorCellId: 2, type: 'ban', isInProgress: true, championId: 157 }], [{ id: 6, actorCellId: 2, type: 'pick' }]] }
+  assert.deepEqual(L.banAction(s), { id: 2, now: true, championId: 157 }); s.actions[0][1].completed = true; assert.equal(L.banAction(s), null); assert.equal(L.banAction(null), null)
+})
+test('seleção: feitiços, skin, banco e guarda-roupa', () => {
+  const s = { localPlayerCellId: 0, myTeam: [{ cellId: 0, spell1Id: 4, spell2Id: 14, selectedSkinId: 103001 }] }
+  assert.deepEqual(L.gearOf(s), { spells: [4, 14], skin: 103001, canSkin: true, bench: null })
+  assert.deepEqual(L.gearOf({ ...s, benchEnabled: true, benchChampions: [{ championId: 22 }, { championId: 0 }], allowSkinSelection: false }).bench, [22])
+  assert.deepEqual(L.wardrobe([{ id: 103000, championId: 103, isBase: true, name: 'Ahri' }, { id: 103001, championId: 103, unlocked: true, name: 'A', childSkins: [{ id: 103040 }] }, { id: 103002, championId: 103, unlocked: false }, { id: 22001, championId: 22, unlocked: true }], 103), [{ id: 103000, num: 0, name: 'Clássico', kids: [] }, { id: 103001, num: 1, name: 'A', kids: [103040] }])
+  assert.deepEqual(L.wardrobe(null, 103), [])
+})
+test('coleção: separa suas, promoções e desejos, com os mais jogados primeiro', () => {
+  const k = (id, owned) => ({ id, championId: Math.floor(id / 1000), name: 's' + id, ownership: { owned } }), sale = { rp: 487, was: 975, until: null }
+  const c = L.collection([{ ...k(22000, true), isBase: true }, k(22001, true), k(103001, true), k(22002, false), k(103002, false), k(103003, true)], { 22002: sale, 103002: sale, 103003: sale }, [{ championId: 103, championPoints: 9 }], [22002])
+  assert.deepEqual(c.owned.map(s => s.id), [103001, 103003, 22001]); assert.deepEqual(c.sales.map(s => s.id), [103002, 22002]); assert.deepEqual(c.wish.map(s => s.id), [22002]); assert.equal(c.total, 5)
+  assert.equal(L.collection([k(22002, false)], null, [], [22002]).wish[0].price, undefined)
+})
+test('maestria: mais perto primeiro, com pontos e marcas que faltam', () => {
+  const m = L.nearMastery([{ championId: 1, championLevel: 5, championPointsSinceLastLevel: 100, championPointsUntilNextLevel: 900 }, { championId: 2, championLevel: 9, championPointsSinceLastLevel: 11500, championPointsUntilNextLevel: -500, markRequiredForNextLevel: 2, tokensEarned: 1 }, { championId: 3 }])
+  assert.deepEqual(m.map(x => [x.championId, x.left, x.marks, x.done]), [[2, 0, 1, 1], [1, 900, 0, .1]]); assert.deepEqual(L.nearMastery(null), [])
 })

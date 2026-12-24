@@ -1,6 +1,6 @@
 // Ajustes, apresentação inicial, explicações e busca rápida.
 let displays = null, askingKey = null
-const KEYNAME = { keyHide: 'Esconder ou mostrar o painel', keyCycle: 'Trocar a opção de build no painel', keyHold: 'Mostrar enquanto aperto' }
+const KEYNAME = { keyHide: 'Esconder ou mostrar o painel', keyCycle: 'Trocar a opção de build no painel', keyHold: 'Mostrar enquanto aperto', keySlim: 'Encolher ou abrir o painel' }
 const BLOCK = { me: ['Você', 'Retrato, nível e números'], farm: ['Farm', 'Meta, ritmo e adversário'], tip: ['Dica', 'Muda conforme a partida'], strong: ['Contra o time inimigo', 'Opções de item'], gold: ['Próximo item', 'Ouro que falta'], objectives: ['Objetivos', 'Torres, dragões e barão'], items: ['Build', 'Itens da sua build'], skills: ['Habilidades', 'Ordem para subir'], map: ['Mapinha de visão', 'Onde colocar sentinela'], chart: ['Gráfico de farm', 'Você e a meta'] }
 const setOrder = l => call('setting', { key: 'order', value: l }).catch(err => toast(err.message))
 let dragging = null
@@ -43,9 +43,11 @@ function configView() {
   ${chk('bigDead', 'Painel grande ao morrer', 'Mostra tudo enquanto você espera para voltar.')}
   ${chk('byRole', 'Adaptar à sua rota', 'Suporte vê a visão primeiro, a selva vê os objetivos e as rotas veem o farm.')}
   ${chk('autoScale', 'Ajustar à tela', 'O tamanho acompanha a resolução do monitor.')}
+  ${sel('farmAt', 'Onde fica o farm', 'Embaixo do farm do LoL, no canto direito de cima, ou junto do painel. Dá para mover com o mouse.', [['hud', 'Embaixo do farm do LoL'], ['panel', 'Junto do painel']])}
+  ${chk('slim', 'Painel encolhido', 'Fica só o farm e a dica. O atalho abaixo liga e desliga durante a partida.')}
   ${sel('farmLook', 'Farm', 'Como o progresso aparece.', [['ring', 'Círculo'], ['bar', 'Barra']])}
   ${chk('hold', 'Mostrar só com a tecla apertada', 'O painel some quando você solta a tecla.')}
-  ${key(s.hold ? 'keyHold' : 'keyHide')}${key('keyCycle')}
+  ${key(s.hold ? 'keyHold' : 'keyHide')}${key('keyCycle')}${key('keySlim')}
 `],
     blocks: ['Blocos e ordem', 'panel-top', () => `  <p class="dim">Arraste para mudar a ordem no painel, ou use as setas. O estilo escolhido decide quais entram; se faltar espaço na tela, os de baixo saem primeiro.</p>
   <ol class="order" id="order">${s.order.map((b, i) => `<li draggable="true" data-block="${b}"><span class="grip" aria-hidden="true">⠿</span><span><b>${BLOCK[b][0]}</b><small>${BLOCK[b][1]}</small></span><button class="plain" data-up="${b}" aria-label="Subir ${BLOCK[b][0]}" ${i ? '' : 'disabled'}>↑</button><button class="plain" data-down="${b}" aria-label="Descer ${BLOCK[b][0]}" ${i < s.order.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ol>
@@ -70,6 +72,8 @@ function configView() {
   ${chk('anim', 'Animações suaves', 'Na troca de telas.')}
 `],
     system: ['Funcionamento', 'settings', () => `  ${chk('popup', 'Aparecer sozinho na seleção', 'A janela vem para a frente quando a escolha de campeão começa.')}
+  ${chk('foundAlert', 'Aviso de partida encontrada', 'Toca um som, traz a janela para a frente e pisca. Aceitar continua sendo no LoL.')}
+  ${chk('wishAlert', 'Aviso de skin em promoção', 'Só das skins da sua lista de desejos, com o LoL aberto.')}
   ${chk('recap', 'Abrir o resumo ao fim da partida', 'Mostra a nota, os gráficos e o que melhorar.')}
   ${chk('tray', 'Ficar perto do relógio ao fechar', 'O X esconde o Nexo. Para sair de vez, clique com o botão direito no ícone.')}
   ${chk('startup', 'Abrir junto com o Windows', 'Abre escondido, perto do relógio.')}

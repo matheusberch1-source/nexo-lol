@@ -46,6 +46,32 @@ function pickAction(session) {
   const all = ((session && session.actions) || []).flat().filter(a => a && a.actorCellId === session.localPlayerCellId && !a.completed), a = all.find(x => x.type === 'pick')
   return a ? { id: a.id, now: !!a.isInProgress, banning: all.some(x => x.type === 'ban' && x.isInProgress) } : null
 }
+function banAction(session) {
+  const a = ((session && session.actions) || []).flat().find(x => x && x.actorCellId === session.localPlayerCellId && x.type === 'ban' && !x.completed)
+  return a ? { id: a.id, now: !!a.isInProgress, championId: a.championId || 0 } : null
+}
+// Feitiços, skin e banco do ARAM, como estão na seleção.
+function gearOf(session) {
+  const me = ((session && session.myTeam) || []).find(p => p.cellId === session.localPlayerCellId)
+  if (!me) return null
+  const bench = (session.benchChampions || []).map(b => b && b.championId).concat(session.benchChampionIds || []).filter(id => id > 0)
+  return { spells: [me.spell1Id || 0, me.spell2Id || 0], skin: me.selectedSkinId || 0, canSkin: session.allowSkinSelection !== false, bench: session.benchEnabled ? [...new Set(bench)] : null }
+}
+// Só as skins que o LoL deixa usar com o campeão. kids: variações de cor da mesma skin.
+const wardrobe = (list, championId) => (Array.isArray(list) ? list : []).filter(s => s && s.championId === championId && !s.disabled && (s.unlocked || s.isBase || (s.ownership && s.ownership.owned))).map(s => ({ id: s.id, num: s.id % 1000, name: s.isBase ? 'Clássico' : s.name, kids: (s.childSkins || []).map(k => k.id) }))
+// Coleção, promoções e desejos, a partir do inventário e da loja do jogador.
+function collection(list, prices, mastery, wish) {
+  const points = Object.fromEntries((mastery || []).map(m => [m.championId, m.championPoints || 0])), by = (a, b) => (points[b.championId] || 0) - (points[a.championId] || 0) || a.id - b.id
+  const all = (list || []).filter(s => s && s.id && !s.isBase && s.id % 1000).map(s => ({ id: s.id, championId: s.championId, name: s.name, owned: !!(s.ownership && s.ownership.owned), price: prices ? prices[s.id] || null : undefined }))
+  return { owned: all.filter(s => s.owned).sort(by), sales: all.filter(s => !s.owned && s.price && s.price.was).sort(by), wish: all.filter(s => (wish || []).includes(s.id)), total: all.length, store: !!prices }
+}
+// Campeões mais perto do próximo nível de maestria.
+function nearMastery(list) {
+  return (list || []).filter(m => m && m.championId && m.championLevel && Number.isFinite(m.championPointsUntilNextLevel)).map(m => {
+    const left = Math.max(0, m.championPointsUntilNextLevel), since = Math.max(0, m.championPointsSinceLastLevel || 0)
+    return { championId: m.championId, level: m.championLevel, points: m.championPoints || 0, left, marks: Math.max(0, (m.markRequiredForNextLevel || 0) - (m.tokensEarned || 0)), done: left ? since / (since + left) : 1 }
+  }).sort((a, b) => b.done - a.done || a.marks - b.marks || a.left - b.left).slice(0, 12)
+}
 // Preço em RP de cada skin, pela loja do próprio jogador. null: fora da loja.
 function skinPrices(items) {
   const out = {}
@@ -53,8 +79,8 @@ function skinPrices(items) {
     if (!i || !i.itemId) continue
     const rp = l => { const p = (l || []).find(x => x && x.currency === 'RP' && x.cost > 0); return p || null }, base = rp(i.prices), full = base && base.cost, now = Date.now(), live = s => s && !(Date.parse(s.startDate) > now) && !(Date.parse(s.endDate) < now)
     // A promoção pode vir junto do item ou do próprio preço.
-    const off = live(i.sale) && rp(i.sale.prices), cut = off ? off.cost : base && live(base.sale) && base.sale.cost > 0 ? base.sale.cost : null
-    out[i.itemId] = i.active === false || full === null ? null : { rp: cut && cut < full ? cut : full, was: cut && cut < full ? full : null }
+    const off = live(i.sale) && rp(i.sale.prices), own = !off && base && live(base.sale) && base.sale.cost > 0, cut = off ? off.cost : own ? base.sale.cost : null
+    out[i.itemId] = i.active === false || full === null ? null : cut && cut < full ? { rp: cut, was: full, until: (off ? i.sale : base.sale).endDate || null } : { rp: full, was: null }
   }
   return out
 }
@@ -181,4 +207,4 @@ function coach(matches, csGoal) {
   return tips
 }
 
-module.exports = { pickAction, skinPrices, skinShelf, TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach, goalAt }
+module.exports = { pickAction, banAction, gearOf, wardrobe, collection, nearMastery, skinPrices, skinShelf, TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach, goalAt }

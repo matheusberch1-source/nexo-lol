@@ -26,39 +26,9 @@ function skinsPage(id) {
   loadShelf(id)
   const now = S.settings.skins[id] || 0, own = shelf[id] && shelf[id].list, of = k => own && k.num ? own[k.num] || { owned: false, price: null } : null
   const mine = own ? d.skins.filter(k => k.num && of(k).owned).length : 0
-  const tag = o => o.price === undefined ? 'Preço indisponível' : o.price ? `${o.price.was ? `<s>${o.price.was.toLocaleString('pt-BR')}</s> ` : ''}${o.price.rp.toLocaleString('pt-BR')} RP` : 'Fora da loja'
   const note = own ? `Você tem ${mine} de ${d.skins.length - 1}. As outras aparecem em cinza, com o preço da loja.` : !S.connected ? 'Abra o LoL para ver quais são suas e o preço das outras.' : shelf[id] && shelf[id].error ? 'O LoL não informou suas skins agora.' : 'Conferindo suas skins no LoL…'
-  return `<section><h2>Skins de ${esc(nameOf(id))}</h2><p>${note}</p><p class="dim">Clique em uma para usar no fundo, no cartão e no perfil. Muda só o Nexo, não o jogo.</p><div class="skins">${d.skins.map(k => { const o = of(k), no = o && !o.owned; return `<button class="${k.num === now ? 'on' : ''} ${no ? 'no' : ''}" data-skin="${k.num}" aria-pressed="${k.num === now}"><img src="${esc(cardOf(id, k.num))}" loading="lazy" alt="">${no ? `<i>${ic('lock')}</i>` : ''}<span>${esc(k.name)}${no ? `<small class="num">${tag(o)}</small>` : ''}</span></button>` }).join('')}</div></section>`
+  return `<section><h2>Skins de ${esc(nameOf(id))}</h2><p>${note}</p><p class="dim">Clique em uma para usar no fundo, no cartão e no perfil. Muda só o Nexo, não o jogo.</p><div class="skins">${d.skins.map(k => { const o = of(k), no = o && !o.owned; return `<div><button class="${k.num === now ? 'on' : ''} ${no ? 'no' : ''}" data-skin="${k.num}" aria-pressed="${k.num === now}"><img src="${esc(cardOf(id, k.num))}" loading="lazy" alt="">${no ? `<i>${ic('lock')}</i>` : ''}<span>${esc(k.name)}${no ? `<small class="num">${priceTag(o.price)}</small>` : ''}</span></button>${no ? heart(id * 1000 + k.num, k.name) : ''}</div>` }).join('')}</div></section>`
 }
-// Escolha do campeão: o clique marca no LoL; Confirmar trava.
-const choose = { q: '', pos: '', busy: false }
-const canPick = id => !!(S.select && S.select.pick && !S.select.locked && (!Array.isArray(S.select.can) || !S.select.can.length || S.select.can.includes(id)))
-function pickList() {
-  const l = Object.values(C.champions).filter(c => canPick(c.id) && norm(c.name).includes(norm(choose.q)) && (!choose.pos || (numbers && numbers[c.id] && numbers[c.id].position === choose.pos))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name))
-  return l.map(c => `<button class="${S.select.championId === c.id ? 'on' : ''}" data-pick="${c.id}" aria-pressed="${S.select.championId === c.id}"><img src="${esc(c.img)}" loading="lazy" alt=""><span>${esc(c.name)}</span></button>`).join('') || '<p class="dim">Nenhum campeão disponível com esse filtro.</p>'
-}
-function pickView() {
-  const s = S.select
-  if (!s || !s.pick || s.locked) return ''
-  loadNumbers()
-  const c = champ(s.championId), one = S.settings.oneClick
-  return `<section class="gap picker"><div class="ph"><h2>Escolha seu campeão</h2><span class="${s.pick.now ? 'good' : 'dim'}">${s.pick.now ? 'É a sua vez' : s.pick.banning ? 'Fase de banimentos: marque quem você quer jogar' : 'Ainda não é a sua vez: o clique só marca'}</span><input type="search" id="pq" placeholder="Buscar campeão" aria-label="Buscar para escolher" value="${esc(choose.q)}"></div>
-  <div class="tabs"><button class="plain ${choose.pos ? '' : 'on'}" data-ppos="">Todos</button>${roleTabs(choose.pos, 'ppos', {})}</div><div class="pgrid" id="pgrid">${pickList()}</div>
-  <div class="pf">${c ? img(c) : ''}<span>${c ? `<b>${esc(c.name)}</b> marcado no LoL` : one ? 'Clique em um campeão para escolher.' : 'Clique em um campeão para marcar no LoL.'}</span><button class="primary" data-lock ${c && s.pick.now && !choose.busy ? '' : 'disabled'}>Confirmar${c ? ' ' + esc(c.name) : ''}</button></div></section>`
-}
-document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-pick],[data-ppos],[data-lock]')
-  if (!b || choose.busy) return
-  const d = b.dataset
-  if ('ppos' in d) { choose.pos = d.ppos; return draw() }
-  const id = 'lock' in d ? S.select && S.select.championId : Number(d.pick), lock = 'lock' in d || (S.settings.oneClick && !!(S.select && S.select.pick && S.select.pick.now))
-  if (!id) return
-  choose.busy = true
-  try { await call('pick', { id, lock }); toast(lock ? `${nameOf(id)} confirmado no LoL.` : `${nameOf(id)} marcado no LoL.`) } catch (err) { toast(err.message) }
-  choose.busy = false; draw()
-})
-document.addEventListener('input', e => { if (e.target.id === 'pq') { choose.q = e.target.value; $('#pgrid').innerHTML = pickList() } })
-document.addEventListener('keydown', e => { if (e.target.id === 'pq' && e.key === 'Enter') { const b = $('#pgrid button'); if (b) b.click() } })
 const challengeView = c => c ? `<section class="chal wide"><h2>${ic('target')}Desafio da próxima partida</h2><p><b>${esc(c.text)}</b></p>${c.last ? `<p class="${c.last.done ? 'good' : 'dim'}">${ic(c.last.done ? 'circle-check' : 'circle', 's')}Na última: ${esc(c.last.text.toLowerCase())}. ${c.last.done ? 'Cumprido.' : 'Não deu desta vez.'}</p>` : ''}</section>` : ''
 function patternsView(x) {
   if (!x) return ''
