@@ -3,31 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com; connect-src https://ddragon.leagueoflegends.com https://lol-api-champion.op.gg; base-uri 'none'; form-action 'none'">
-<title>Nexo: builds, runas e melhores campeões do LoL</title>
-<meta name="description" content="Builds, runas, confrontos e os campeões mais fortes do patch no League of Legends, em português. E o Nexo, o app grátis que coloca tudo isso no seu jogo.">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com https://assets-bucket.deadlock-api.com; connect-src https://ddragon.leagueoflegends.com https://lol-api-champion.op.gg https://api.deadlock-api.com; base-uri 'none'; form-action 'none'">
+<title>Nexo: builds de LoL e Deadlock</title>
+<meta name="description" content="Builds na ordem certa, confrontos e os mais fortes do momento no League of Legends e no Deadlock, em português. E o Nexo, o app grátis que coloca tudo isso no seu jogo.">
 <meta name="theme-color" content="#0b0d12">
-<meta property="og:title" content="Nexo: builds e melhores campeões do LoL">
-<meta property="og:description" content="Builds, runas e confrontos em português, com o app grátis para Windows.">
+<meta property="og:title" content="Nexo: builds de LoL e Deadlock">
+<meta property="og:description" content="Builds e confrontos em português, com o app grátis para Windows.">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://matheusberch1-source.github.io/nexo-lol/img/icone.png">
+<meta property="og:image" content="img/icone.png">
 <link rel="icon" href="img/icone.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://ddragon.leagueoflegends.com">
 <link rel="stylesheet" href="css/fontes.css">
 <link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/deadlock.css">
 </head>
 <body>
 <a class="skip" href="#tela">Pular para o conteúdo</a>
 <header>
   <a class="brand" href="#/" aria-label="Nexo, início"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path class="l1" d="M14 90V10h18l36 50V10h18v80H68L32 40v50z"/><path class="l2" d="M32 40 68 90H50L32 65z"/><path class="l3" d="M68 60 32 10h18l18 25z"/></svg><span>Nexo</span></a>
-  <nav aria-label="Menu"><a href="#/campeoes">Campeões</a><a href="#/melhores">Melhores</a><a href="#/itens">Itens</a><a href="#/runas">Runas</a><a href="#/patch">Patch</a></nav>
+  <div class="games" role="group" aria-label="Jogo"><a href="#/" data-g="lol">LoL</a><a href="#/deadlock" data-g="deadlock">Deadlock</a></div>
+  <nav aria-label="Menu" class="lol"><a href="#/campeoes">Campeões</a><a href="#/melhores">Melhores</a><a href="#/itens">Itens</a><a href="#/runas">Runas</a><a href="#/patch">Patch</a></nav>
+  <nav aria-label="Menu do Deadlock" class="deadlock" hidden><a href="#/deadlock">Heróis</a><a href="#/deadlock/melhores">Melhores</a><a href="#/deadlock/itens">Itens</a><a href="#/deadlock/mudancas">Mudanças</a></nav>
   <button id="find" class="find" type="button"><span data-ic="search"></span><span>Buscar</span></button>
   <a class="get" href="#/baixar">Baixar</a>
 </header>
 <main id="tela" tabindex="-1"></main>
 <footer>
-  <div><b>Nexo</b><p>Builds e dicas de League of Legends, em português.</p></div>
-  <p>Estatísticas: <a href="https://op.gg/pt/lol/champions" rel="noopener" target="_blank">OP.GG</a>. Nomes e imagens: Data Dragon, da Riot Games. Letras Barlow e ícones Lucide.<br>
+  <div><b>Nexo</b><p>Builds e dicas de League of Legends e Deadlock, em português.</p><p>© 2026 Nexo. Todos os direitos reservados.</p></div>
+  <p>Estatísticas: <a href="https://op.gg/pt/lol/champions" rel="noopener" target="_blank">OP.GG</a>. Nomes e imagens: Data Dragon, da Riot Games. Deadlock: <a href="https://deadlock-api.com" rel="noopener" target="_blank">deadlock-api.com</a>. Deadlock é marca da Valve, que não tem ligação com o Nexo. Letras Barlow e ícones Lucide.<br>
   <span lang="en">Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</span></p>
 </footer>
 <dialog id="pop" aria-label="Detalhes"></dialog>
@@ -37,6 +40,10 @@
 <script src="js/dados.js"></script>
 <script src="js/patch.js"></script>
 <script src="js/telas.js"></script>
+<script src="js/nucleo.js"></script>
+<script src="js/vistas.js"></script>
 <script src="js/site.js"></script>
+<script src="js/deadlock.js"></script>
+<script src="js/inicio.js"></script>
 </body>
 </html>
