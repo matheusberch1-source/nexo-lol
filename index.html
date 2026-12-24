@@ -1,1 +1,42 @@
-<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Nexo</title><p>O site do Nexo chega já.</p></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com; connect-src https://ddragon.leagueoflegends.com https://lol-api-champion.op.gg; base-uri 'none'; form-action 'none'">
+<title>Nexo: builds, runas e melhores campeões do LoL</title>
+<meta name="description" content="Builds, runas, confrontos e os campeões mais fortes do patch no League of Legends, em português. E o Nexo, o app grátis que coloca tudo isso no seu jogo.">
+<meta name="theme-color" content="#0b0d12">
+<meta property="og:title" content="Nexo: builds e melhores campeões do LoL">
+<meta property="og:description" content="Builds, runas e confrontos em português, com o app grátis para Windows.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://matheusberch1-source.github.io/nexo-lol/img/icone.png">
+<link rel="icon" href="img/icone.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://ddragon.leagueoflegends.com">
+<link rel="stylesheet" href="css/fontes.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body>
+<a class="skip" href="#tela">Pular para o conteúdo</a>
+<header>
+  <a class="brand" href="#/" aria-label="Nexo, início"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path class="l1" d="M14 90V10h18l36 50V10h18v80H68L32 40v50z"/><path class="l2" d="M32 40 68 90H50L32 65z"/><path class="l3" d="M68 60 32 10h18l18 25z"/></svg><span>Nexo</span></a>
+  <nav aria-label="Menu"><a href="#/campeoes">Campeões</a><a href="#/melhores">Melhores</a><a href="#/itens">Itens</a><a href="#/runas">Runas</a><a href="#/patch">Patch</a></nav>
+  <button id="find" class="find" type="button"><span data-ic="search"></span><span>Buscar</span></button>
+  <a class="get" href="#/baixar">Baixar</a>
+</header>
+<main id="tela" tabindex="-1"></main>
+<footer>
+  <div><b>Nexo</b><p>Builds e dicas de League of Legends, em português.</p></div>
+  <p>Estatísticas: <a href="https://op.gg/pt/lol/champions" rel="noopener" target="_blank">OP.GG</a>. Nomes e imagens: Data Dragon, da Riot Games. Letras Barlow e ícones Lucide.<br>
+  <span lang="en">Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</span></p>
+</footer>
+<dialog id="pop" aria-label="Detalhes"></dialog>
+<div id="toast" role="status"></div>
+<noscript><p class="nojs">Este site precisa do JavaScript ligado no navegador.</p></noscript>
+<script src="js/icones.js"></script>
+<script src="js/dados.js"></script>
+<script src="js/patch.js"></script>
+<script src="js/telas.js"></script>
+<script src="js/site.js"></script>
+</body>
+</html>
