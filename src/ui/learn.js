@@ -112,12 +112,13 @@ function newQuiz() {
 const learnPage = () => `<h1>Aprender</h1><div class="seg below">${Object.entries(learnTabs).map(([k, v]) => `<button class="${more.learn === k ? 'on' : ''}" data-learn="${k}">${v}</button>`).join('')}</div>${learnView[more.learn]()}`
 
 document.addEventListener('click', e => {
+  if (e.target.closest('[data-site]')) return call('site').catch(err => toast(err.message))
   const b = e.target.closest('[data-learn],[data-role],[data-nexttip],[data-answer],[data-quiznext],[data-quiznew],[data-notes],[data-patchagain],[data-infoagain],[data-match],[data-sub],[data-cls],[data-easy]')
   if (!b) return
   const d = b.dataset
   if (d.match) return openMatch(Number(d.match))
   if ('patchagain' in d) return loadPatch()
-  if ('notes' in d) return call('notes')
+  if ('notes' in d) return call('notes').catch(err => toast(err.message))
   if (d.infoagain) delete more.info[d.infoagain]
   if (d.learn) { more.learn = d.learn; main.scrollTop = 0 }
   if (d.role) more.role = d.role

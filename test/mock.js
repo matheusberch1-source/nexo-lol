@@ -15,7 +15,7 @@ exports.start = async function (dir) {
     const u = q.url.split('?')[0], b = await body(q)
     if (q.headers.authorization !== 'Basic ' + Buffer.from('riot:segredo').toString('base64')) return reply(res, { message: 'auth' }, 401)
     if (q.method !== 'GET') w.log.push([q.method, u, b])
-    if (u.endsWith('gameflow-phase')) return reply(res, w.phase)
+    if (u.endsWith('gameflow-phase')) { if (w.dropPhase > 0) { w.dropPhase--; return reply(res, {}, 500) } return reply(res, w.phase) }
     if (u === '/lol-gameflow/v1/session') return reply(res, { map: { gameMode: w.mode }, gameData: { gameId: 500, teamOne: ids.slice(0, 5).map((c, i) => ({ championId: c, puuid: 'p' + i })), teamTwo: ids.slice(5).map((c, i) => ({ championId: c, puuid: 'p' + (i + 5) })) } })
     if (u === '/lol-champ-select/v1/session') return w.session ? reply(res, w.session) : reply(res, {}, 404)
     if (u.startsWith('/lol-champ-select/v1/session/actions/') && q.method === 'PATCH') { const a = (w.session.actions || []).flat().find(x => x.id === Number(u.split('/').pop())); Object.assign(a, b); const p = w.session.myTeam[0]; if (a.type === 'ban') { if (b.completed) a.isInProgress = false } else if (b.completed) { p.championId = b.championId; a.isInProgress = false } else p.championPickIntent = b.championId; return reply(res, undefined, 204) }
@@ -53,7 +53,8 @@ exports.start = async function (dir) {
     fs.mkdirSync(cache, { recursive: true })
     execFile('curl', ['-sfL', '-m', '20', '-o', f, 'https://ddragon.leagueoflegends.com' + u], e => e ? reply(res, {}, 502) : done())
   }
-  const web = http.createServer((q, res) => {
+  const waiting = []; w.dropPhase = 0; w.release = () => waiting.splice(0).forEach(f => f())
+  const web = http.createServer(async (q, res) => {
     if (real && /^\/(api\/versions|cdn\/)/.test(q.url)) return passthrough(q.url, res)
     const u = q.url.split('?')[0], base = `http://127.0.0.1:${web.address().port}`
     if (u.startsWith('/api/versions')) return reply(res, ['99.1.1', '98.9.1'])
@@ -77,6 +78,8 @@ exports.start = async function (dir) {
     if (u.endsWith('item.json')) return reply(res, { data: Object.fromEntries([[1055, 450], [2003, 50], [1036, 350], [3142, 2800, ['1036']], [6701, 3000], [3031, 3400], [3006, 1100, [], ['Boots']], [3036, 3000, [], ['Damage']]].map(([i, t, from, tags]) => [i, { name: 'Item ' + i, description: '<b>35%</b> de Penetração de Armadura', maps: { 11: true }, gold: { total: t }, from, tags, image }])) })
     if (u.endsWith('runesReforged.json')) return reply(res, [{ id: 8100, name: 'Dominação', icon: 'a', slots: [{ runes: [{ id: 8112, name: 'Eletrocutar', icon: 'a' }] }, { runes: [{ id: 8143, name: 'Impacto', icon: 'a' }] }] }])
     if (u.endsWith('summoner.json')) return reply(res, { data: { a: { key: '4', name: 'Flash', image }, b: { key: '14', name: 'Incendiar', image } } })
+    // Internet travada: a resposta só sai quando o teste libera.
+    if (w.statsHang) { await new Promise(ok => { waiting.push(ok) }) }
     if (w.statsDown) return reply(res, {}, 500)
     if (u.endsWith('/versions')) return reply(res, { data: ['99.1', '98.9'] })
     if (u.endsWith('/counters')) return reply(res, { data: ids.map((c, i) => ({ champion_id: c, play: 400, win: 170 + i * 8 })) })

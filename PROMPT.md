@@ -40,3 +40,7 @@
 - Leve com o jogo aberto; consulta ao vivo uma vez por segundo, só em partida.
 - Português do Brasil, linguagem simples, tema escuro compacto, verde-água, muita arte, legível de relance.
 - Lógica testada; fluxo inteiro testado com um cliente do LoL simulado; executável para Windows.
+
+## 3.4.0
+- Site em https://matheusberch1-source.github.io/nexo-lol/ (ramo `gh-pages`): baixar o app, campeões, melhores, itens, runas e patch. Botão Site no menu do app.
+- Revisão geral: a seleção não espera a internet, falha rápida do LoL não reinicia a build, arquivos gravados com segurança, janela que volta sozinha, catálogo que se renova, partidas já abertas disponíveis com o LoL fechado, erros em português e menu inteiro em janela pequena.

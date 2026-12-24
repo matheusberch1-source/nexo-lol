@@ -14,6 +14,8 @@ const U = require('../updater')
 
 const UPDATE_URL = (!app.isPackaged && process.env.NEXO_UPDATE) || 'https://raw.githubusercontent.com/matheusberch1-source/nexo-lol/main/update/nexo.json'
 
+const SITE = 'https://matheusberch1-source.github.io/nexo-lol/'
+
 const bool = v => typeof v === 'boolean', oneOf = (...l) => v => l.includes(v), range = (a, b) => v => typeof v === 'number' && v >= a && v <= b
 const isKey = v => typeof v === 'string' && /^((Ctrl|Alt|Shift)\+){1,3}([A-Z0-9]|F([1-9]|1[0-2]))$|^F([1-9]|1[0-2])$/.test(v)
 // Blocos do painel e em quais estilos cada um aparece.
@@ -42,18 +44,38 @@ const KEYS = ['keyHide', 'keyCycle', 'keyHold', 'keySlim']
 const DEFAULTS = { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v[0]])), folder: '' }
 const settingsFile = () => path.join(app.getPath('userData'), 'config.json')
 let settings = { ...DEFAULTS }
-const saveSettings = () => fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2))
+// Grava em um arquivo novo e só depois troca: desligar o PC no meio não apaga o que já estava guardado.
+function writeSafe(file, text) {
+  fs.writeFileSync(file + '.novo', text)
+  try { fs.renameSync(file + '.novo', file) } catch { fs.writeFileSync(file, text); fs.rmSync(file + '.novo', { force: true }) }
+}
+const saveSettings = () => writeSafe(settingsFile(), JSON.stringify(settings, null, 2))
+// Erros de rede e do LoL chegam em inglês técnico; a tela mostra o que aconteceu em português.
+function plainError(e) {
+  const m = String((e && e.message) || '')
+  if (/ECONNREFUSED|ECONNRESET|socket hang up|Tempo esgotado|EPIPE/i.test(m)) return 'O LoL não respondeu. Tente de novo em instantes.'
+  if (/fetch failed|aborted|timeout|ENOTFOUND|network/i.test(m) || (e && e.name === 'SyntaxError')) return 'Sem resposta da internet agora. Tente de novo em instantes.'
+  if (e && e.status) return 'O LoL não aceitou agora. Tente de novo em instantes.'
+  if (/ENOSPC/.test(m)) return 'O disco do PC está cheio. Libere espaço e tente de novo.'
+  if (!m || (e && ['TypeError', 'ReferenceError', 'RangeError'].includes(e.name)) || /^E[A-Z]{3,}:/.test(m)) return 'Algo deu errado aqui no Nexo. Tente de novo.'
+  return m
+}
 
 const client = new Client(() => settings.folder)
 let stats, catalog, win, overlay, aside = null, farm = null, tray = null
 let overlayHidden = false, holdUntil = 0, quitting = false
 const store = name => ({
   file: path.join(app.getPath('userData'), name + '.json'), data: null,
-  get() { if (!this.data) { try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.data = {} } } return this.data },
-  save() { fs.writeFileSync(this.file, JSON.stringify(this.data)) }
+  get() {
+    if (this.data) return this.data
+    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch (e) { if (e.name === 'SyntaxError') { try { fs.renameSync(this.file, this.file + '.ruim') } catch { /* segue sem a cópia */ } } }
+    if (!this.data || typeof this.data !== 'object') this.data = {}
+    return this.data
+  },
+  save() { writeSafe(this.file, JSON.stringify(this.data)) }
 })
-let mine, history, elo, bought, notes, trails, last, reports, shelves, account
-const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], notes: {}, matchups: [], foes: null, face: null, version: global.nexo.version, update: null }
+let mine, history, elo, bought, notes, trails, last, reports, shelves, account, games
+const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogVersion: null, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], notes: {}, matchups: [], foes: null, face: null, version: global.nexo.version, update: null }
 
 const send = () => {
   for (const w of [win, overlay, aside, farm]) {
@@ -91,12 +113,12 @@ let ownSpells = false // você trocou os feitiços pelo Nexo nesta seleção
 async function importBuild({ build, rune = 0, auto }) {
   const c = catalog.data && catalog.data.champions[build.championId]
   const name = c ? c.name : 'Build'
-  const jobs = [['Runas', () => client.applyRunes(name, build.runes[rune])]]
+  const jobs = [['Runas', () => (build.runes[rune] ? client.applyRunes(name, build.runes[rune]) : Promise.reject(new Error('Sem dados de runas.')))]]
   if (build.core.length) jobs.push(['Itens', () => client.applyItems(name, build.championId, build.mode, build)])
   if (state.phase === 'ChampSelect' && !(auto && ownSpells)) jobs.push(['Feitiços', () => client.applySpells(build.spells, settings.flashKey)])
   const out = []
   for (const [what, run] of jobs) {
-    try { await run(); out.push({ what, ok: true }) } catch (e) { out.push({ what, ok: false, error: e.message }) }
+    try { await run(); out.push({ what, ok: true }) } catch (e) { out.push({ what, ok: false, error: plainError(e) }) }
   }
   if (state.build && state.build.championId === build.championId && state.build.mode === build.mode) { state.build = build; state.cycle = 0 }
   state.imported = { key: buildId(build), results: out }
@@ -104,20 +126,20 @@ async function importBuild({ build, rune = 0, auto }) {
   return out
 }
 
-let buildKey = null, pinned = false // pinned: você trocou a opção pela tecla
-async function follow(championId, position, mode, locked) {
+let buildKey = null, importing = false, pinned = false // pinned: você trocou a opção pela tecla
+function follow(championId, position, mode, locked) {
   if (!championId || !mode) { buildKey = null; state.build = null; state.buildError = null; return }
   const key = `${championId}:${position}:${mode}:${settings.tier}`
   if (key !== buildKey) {
     buildKey = key; state.cycle = 0; pinned = false; state.build = null; state.buildError = null; state.imported = null; send()
-    try {
-      const b = await getBuild({ championId, position, mode })
-      if (buildKey === key) state.build = b
-    } catch (e) {
-      if (buildKey === key) { state.buildError = e.message; setTimeout(() => { if (buildKey === key) buildKey = null }, 15000) }
-    }
+    // Sem esperar a internet: a seleção continua sendo lida enquanto a build não chega.
+    getBuild({ championId, position, mode }).then(b => { if (buildKey === key) { state.build = b; send() } }, e => {
+      if (buildKey === key) { state.buildError = plainError(e); send(); setTimeout(() => { if (buildKey === key) buildKey = null }, 15000) }
+    })
   }
-  if (settings.autoImport && locked && state.build && !state.imported && state.phase === 'ChampSelect') await importBuild({ build: state.build, auto: true })
+  if (!settings.autoImport || !locked || importing || !state.build || state.phase !== 'ChampSelect' || (state.imported && state.imported.key === buildId(state.build))) return
+  importing = true
+  importBuild({ build: state.build, auto: true }).catch(() => {}).finally(() => { importing = false })
 }
 
 let mastery = { at: 0, list: [] }
@@ -144,6 +166,14 @@ async function syncHistory() {
   learnFoes(me, all[id] || []).catch(() => {})
   return { me, matches: all[id] || [] }
 }
+// Partidas abertas ficam no PC, para rever com o LoL fechado.
+function keepGame(v, full) {
+  const all = games.get()
+  if (!full && all[v.id]) return
+  all[v.id] = v
+  for (const k of Object.keys(all).sort((a, b) => all[b].when - all[a].when).slice(60)) delete all[k]
+  games.save()
+}
 // O histórico curto do LoL não diz contra quem você jogou. O Nexo abre poucas partidas por vez para descobrir.
 let learning = false
 async function learnFoes(me, list) {
@@ -153,6 +183,7 @@ async function learnFoes(me, list) {
     for (const m of list.filter(x => x.rift && !x.remake && x.foe === undefined).slice(0, 12)) {
       const g = await client.get(`/lol-match-history/v1/games/${m.id}`), v = G.matchView(g, null, me, [], [], 7, true)
       m.foe = v && v.lane ? v.lane.rival.championId : null
+      if (v) keepGame(v)
       await new Promise(ok => setTimeout(ok, 150))
     }
   } finally { learning = false; history.save() }
@@ -333,7 +364,7 @@ async function tick() {
 
   if (phase === 'ChampSelect') {
     try {
-      if (changed || !selectMode) { gameMode = (await client.get('/lol-gameflow/v1/session')).map.gameMode; selectMode = L.modeOf(gameMode) || 'other' }
+      if (changed || !selectMode) { gameMode = ((await client.get('/lol-gameflow/v1/session')).map || {}).gameMode; selectMode = L.modeOf(gameMode) || 'other' }
       const session = await client.get('/lol-champ-select/v1/session'), pure = L.selectionOf(session)
       state.select = pure && { ...pure, pick: L.pickAction(session), ban: L.banAction(session), gear: L.gearOf(session), gameMode }
       if (state.select && state.select.pick) state.select.can = await client.get('/lol-champ-select/v1/pickable-champion-ids').catch(() => null)
@@ -348,7 +379,7 @@ async function tick() {
         lastSelection = { ...state.select, mode: selectMode }
         state.select.mode = selectMode
         advise(pure, selectMode).catch(() => {})
-        await follow(state.select.championId, state.select.position, selectMode === 'other' ? null : selectMode, state.select.locked)
+        follow(state.select.championId, state.select.position, selectMode === 'other' ? null : selectMode, state.select.locked)
       }
     } catch { /* a seleção pode fechar entre as consultas */ }
     const seen = (state.select && state.select.enemies) || []
@@ -366,7 +397,7 @@ async function tick() {
     const mode = L.modeOf(data.gameData.gameMode)
     if (champ) {
       const known = lastSelection && lastSelection.championId === champ.id ? lastSelection.position : L.toPosition(me.position)
-      await follow(champ.id, known, mode, false)
+      follow(champ.id, known, mode, false)
     }
     if (me) noteBuys(me, data.gameData.gameTime)
     state.live = L.liveView(data, settings)
@@ -462,6 +493,8 @@ const web = { preload: path.join(__dirname, 'preload.js'), contextIsolation: tru
 function lockdown(w) {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault())
+  // Se o Windows derrubar a janela, ela volta sozinha.
+  w.webContents.on('render-process-gone', (_e, d) => { if (d.reason !== 'clean-exit' && !quitting) setTimeout(() => { if (!w.isDestroyed()) w.webContents.reload() }, 1500) })
 }
 const barLook = () => (settings.theme === 'light' ? { color: '#f2f4f8', symbolColor: '#3c4657', height: 40 } : { color: '#0b0d12', symbolColor: '#aab3c5', height: 40 })
 const bar = () => { try { win.setTitleBarOverlay(barLook()) } catch { /* sistema sem essa barra */ } }
@@ -492,7 +525,8 @@ function wantAside() {
 function createWindows() {
   const icon = nativeImage.createFromDataURL(ICON)
   win = new BrowserWindow({ width: 1280, height: 820, minWidth: 960, minHeight: 620, show: false, backgroundColor: settings.theme === 'light' ? '#f2f4f8' : '#0b0d12', autoHideMenuBar: true, titleBarStyle: 'hidden', titleBarOverlay: barLook(), title: 'Nexo', icon, webPreferences: web })
-  win.webContents.once('did-finish-load', () => { global.nexo.ready(); win.webContents.setZoomFactor(settings.font); if (!process.argv.includes('--oculto') || !tray) win.show() })
+  win.webContents.on('did-finish-load', () => win.webContents.setZoomFactor(settings.font))
+  win.webContents.once('did-finish-load', () => { global.nexo.ready(); oldVersions(); win.webContents.setZoomFactor(settings.font); if (!process.argv.includes('--oculto') || !tray) win.show() })
   win.loadFile(path.join(__dirname, '../ui/index.html'))
   win.on('close', e => { if (tray && settings.tray && !quitting) { e.preventDefault(); win.hide() } })
   win.on('closed', () => app.quit())
@@ -506,6 +540,13 @@ function createWindows() {
   } catch { tray = null }
 }
 
+// Apaga do PC as versões antigas já substituídas.
+function oldVersions() {
+  try {
+    let active = null; try { active = JSON.parse(fs.readFileSync(path.join(global.nexo.dir, 'estado.json'), 'utf8')).active } catch { /* nunca atualizou */ }
+    for (const f of fs.readdirSync(global.nexo.dir)) if (/^\.?\d+\.\d+\.\d+$/.test(f) && f !== global.nexo.version && f !== active) fs.rmSync(path.join(global.nexo.dir, f), { recursive: true, force: true })
+  } catch { /* fica para a próxima vez */ }
+}
 // O atalho da área de trabalho aponta para nexo.ico na pasta instalada; a atualização troca esse arquivo pelo logo atual.
 function freshIcon() {
   const f = path.join(app.getAppPath(), 'nexo.ico')
@@ -636,6 +677,7 @@ const calls = {
     if (official.status === 'rejected' && moves.status === 'rejected') throw new Error('Não consegui comparar os patches agora.')
     return { official: official.value || null, moves: moves.value || null }
   },
+  site: () => shell.openExternal(SITE),
   notes: () => shell.openExternal('https://www.leagueoflegends.com/pt-br/news/tags/patch-notes/'),
   async matchup({ a, b, position }) {
     const [data, da, db] = await Promise.all([stats.counters(a, position, settings.tier), catalog.champion(a), catalog.champion(b)])
@@ -651,10 +693,12 @@ const calls = {
     return out.filter(x => x.play >= 300).sort((x, y) => y.win - x.win).slice(0, 20)
   },
   async match(id) {
+    if (!state.connected) { const v = games.get()[Number(id)]; if (v) return { ...v, followed: [], challenge: null, old: true }; throw new Error('Esta partida ainda não foi guardada. Abra o LoL para ver os detalhes.') }
     const me = await client.get('/lol-summoner/v1/current-summoner'), g = await client.get(`/lol-match-history/v1/games/${Number(id)}`)
     const t = await client.get(`/lol-match-history/v1/game-timelines/${Number(id)}`).catch(() => null)
     const v = G.matchView(g, t, me, history.get()[me.puuid || String(me.summonerId)] || [], bought.get()[id], settings.csGoal, L.RIFT.includes(g.queueId))
     if (!v) throw new Error('Não achei você nesta partida.')
+    keepGame(v, true)
     const all = history.get()[me.puuid || String(me.summonerId)] || []
     return { ...v, followed: v.remake || !v.rift ? [] : E.followed(v, reports.get()[id], settings.csGoal), challenge: all.length && all[0].id === v.id ? E.challenge(all, settings.csGoal) : null }
   },
@@ -755,13 +799,17 @@ const calls = {
 }
 ipcMain.handle('call', async (_e, name, arg) => {
   if (!Object.hasOwn(calls, name)) throw new Error('Ação desconhecida')
-  try { return { ok: true, value: await calls[name](arg) } } catch (e) { return { ok: false, error: e.message } }
+  try { return { ok: true, value: await calls[name](arg) } } catch (e) { return { ok: false, error: plainError(e) } }
 })
 
+let catalogTimer
 async function loadCatalog() {
-  state.catalogError = null
-  try { await catalog.load() } catch { if (!catalog.data) state.catalogError = 'Sem internet para baixar campeões e itens.' }
-  state.catalogReady = !!catalog.data
+  let ok = true
+  if (catalog.cached()) { state.catalogReady = true; state.catalogVersion = catalog.data.version; send() }
+  try { await catalog.load(); state.catalogError = null } catch { ok = false; if (!catalog.data) state.catalogError = 'Sem internet para baixar campeões e itens. Vou tentar de novo sozinho.' }
+  // Sem internet tenta a cada minuto; com tudo certo, procura patch novo a cada 6 horas.
+  clearTimeout(catalogTimer); catalogTimer = setTimeout(loadCatalog, ok ? 6 * 3600e3 : 60e3)
+  state.catalogReady = !!catalog.data; state.catalogVersion = catalog.data && catalog.data.version
   setFace().catch(() => {})
   send()
 }
@@ -781,7 +829,7 @@ app.whenReady().then(async () => {
   mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras'); notes = store('notas'); trails = store('trilhas'); last = store('perfil'); reports = store('relatos')
   state.notes = notes.get(); listMatchups()
   { const p = last.get().profile; if (p) recent = p.matches || [] }
-  shelves = store('colecao'); account = store('conta')
+  shelves = store('colecao'); account = store('conta'); games = store('partidas')
   // Quem já abriu a Coleção na versão anterior começa com a conta conectada.
   { const o = shelves.get().last, p = last.get().profile; if (!account.get().me && o && o.owned && p) { account.get().me = { id: null, name: p.name, tag: p.tag, level: p.level, at: o.at, owned: o.owned.length, skins: o.owned.map(s => ({ id: s.id, championId: s.championId, name: s.name, ownership: { owned: true } })), prices: null, mastery: [] }; account.save() } }
   showAccount(); if (process.platform === 'win32') app.setAppUserModelId('app.nexo.lol')
@@ -789,7 +837,7 @@ app.whenReady().then(async () => {
   registerKeys()
   const auto = () => findUpdate().catch(() => {})
   auto(); setInterval(auto, 30 * 60e3)
-  await loadCatalog()
-  loop()
+  // A leitura do LoL começa já, sem esperar a internet.
+  loop(); await loadCatalog()
 })
 app.on('will-quit', () => globalShortcut.unregisterAll())

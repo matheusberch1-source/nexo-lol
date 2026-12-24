@@ -80,8 +80,8 @@ const tierBadge = (t, cls = '') => Number.isInteger(t) ? `<span class="badge t${
 const winBar = v => { const d = Math.max(-6, Math.min(6, (v - .5) * 100)), w = Math.abs(d) / 6 * 50; return `<span class="wr"><b class="num">${pc(v)}</b><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bgd" width="100" height="8"/><rect class="${d >= 0 ? 'pos' : 'neg'}" x="${(d >= 0 ? 50 : 50 - w).toFixed(1)}" width="${w.toFixed(1)}" height="8"/><line class="mid" x1="50" x2="50" y1="0" y2="8"/></svg></span>` }
 let bgNow = ''
 // Arte com a skin que você escolheu para o campeão.
-const artOf = (id, n = S.settings.skins[id] || 0) => champ(id).art.replace(/_0\.jpg$/, `_${n}.jpg`)
-const cardOf = (id, n = S.settings.skins[id] || 0) => champ(id).card.replace(/_0\.jpg$/, `_${n}.jpg`)
+const artOf = (id, n = S.settings.skins[id] || 0) => (champ(id) || { art: '' }).art.replace(/_0\.jpg$/, `_${n}.jpg`)
+const cardOf = (id, n = S.settings.skins[id] || 0) => (champ(id) || { card: '' }).card.replace(/_0\.jpg$/, `_${n}.jpg`)
 function backdrop() {
   const face = S.face && S.face.id, b = S.build && (S.select || S.live) && S.build.championId
   const id = !C || !S.settings.art || S.settings.light ? null : tab === 'champs' ? ui.champ : tab === 'match' ? ui.match && ui.match.championId : tab === 'now' ? b || (S.select && S.select.championId) || face : tab === 'profile' ? face : null
@@ -94,7 +94,7 @@ function backdrop() {
 }
 // Vitória e nível de cada campeão, buscados uma vez.
 let numbers = null
-function loadNumbers() { if (numbers) return; numbers = {}; call('numbers').then(n => { numbers = n; const g = $('#grid'); if (g && !ui.champ) { g.innerHTML = gridHtml(); drawn = '' } draw() }).catch(() => { setTimeout(() => { numbers = null }, 60e3) }) }
+function loadNumbers() { if (numbers) return; numbers = {}; call('numbers').then(n => { numbers = n; const g = $('#grid'); if (g && !ui.champ) { g.innerHTML = gridHtml(); drawn = '' } draw() }).catch(() => { setTimeout(() => { numbers = null; if (tab === 'champs' || (S && S.select)) loadNumbers() }, 60e3) }) }
 const cardNumbers = id => { const n = numbers && numbers[id]; return n ? `<em>${tierBadge(n.tier)}<b class="num">${pc(n.win)}</b><small>de vitória${POSN[n.position] ? `, ${POSN[n.position]}` : ''}</small></em>` : '' }
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q)) && (!more.cls || c.tags.includes(more.cls)) && (!more.easy || (c.difficulty > 0 && c.difficulty <= 4))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button class="cc" data-champ="${c.id}"><img src="${esc(cardOf(c.id))}" loading="lazy" alt="">${cardNumbers(c.id)}<span>${esc(c.name)}</span></button></div>`).join('') || '<p class="dim">Nenhum campeão encontrado.</p>'
@@ -108,7 +108,8 @@ function draw() {
   const up = S.update ? `<b>Versão ${esc(S.update.version)} disponível</b><ul>${S.update.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><button data-update>Atualizar</button>` : ''
   if ($('#update').innerHTML !== up) $('#update').innerHTML = up
   $('#update').hidden = !up
-  const html = C ? views[tab]() : S.catalogError ? empty('Sem internet', S.catalogError, '<button class="plain" data-catalog>Tentar de novo</button>') : skel(4)
+  let html
+  try { html = C ? views[tab]() : S.catalogError ? empty('Sem internet', S.catalogError, '<button class="plain" data-catalog>Tentar de novo</button>') : skel(4) } catch (e) { console.error(e); html = empty('Esta tela teve um problema', 'O resto do Nexo continua funcionando. Volte ao Início ou tente de novo daqui a pouco.', '<button class="plain" data-tab="now">Ir para o Início</button>') }
   // Não apaga o que está sendo escrito.
   if (document.activeElement && document.activeElement.tagName === 'TEXTAREA' && main.contains(document.activeElement)) return
   if (html === drawn) return
@@ -121,7 +122,7 @@ function draw() {
 async function openChamp(id, pos, mode) {
   if (ui.champ !== id || tab !== 'champs') { ui.sub = 'build'; more.vs = null; more.vsData = null }
   Object.assign(ui, { champ: id, pos, mode, build: null, err: null }); resetPick(); tab = 'champs'; draw()
-  try { const b = await call('build', { championId: id, position: pos, mode }); if (ui.champ === id && ui.pos === pos && ui.mode === mode) ui.build = b } catch (e) { ui.err = e.message }
+  try { const b = await call('build', { championId: id, position: pos, mode }); if (ui.champ === id && ui.pos === pos && ui.mode === mode) ui.build = b } catch (e) { if (tab === 'champs' && ui.champ === id && ui.pos === pos && ui.mode === mode) ui.err = e.message }
   draw()
   if (ui.sub === 'duel' && more.vs) loadDuel(more.vs)
 }
@@ -160,8 +161,8 @@ document.addEventListener('click', async e => {
   if ('close' in d) return pop.close()
   if ('search' in d) return openSearch()
   if (d.step) { step += Number(d.step); if (step > 2) { step = 0; return pop.close() } return welcome() }
-  if (d.fav) { const id = Number(d.fav), f = S.settings.favs; return call('setting', { key: 'favs', value: f.includes(id) ? f.filter(x => x !== id) : [...f, id] }) }
-  if ('move' in d) return call('movePanel', !S.moving)
+  if (d.fav) { const id = Number(d.fav), f = S.settings.favs; return call('setting', { key: 'favs', value: f.includes(id) ? f.filter(x => x !== id) : [...f, id] }).catch(err => toast(err.message)) }
+  if ('move' in d) return call('movePanel', !S.moving).catch(err => toast(err.message))
   if (d.key) { askingKey = d.key; b.blur(); return draw() }
   if ('save' in d || 'drop' in d) {
     const live = tab !== 'champs', base = live ? S.build : ui.build
@@ -202,8 +203,7 @@ document.addEventListener('click', async e => {
 main.addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key) && e.target.dataset.info) { e.preventDefault(); explain(e.target.dataset.info) } })
 document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; $('#grid').innerHTML = gridHtml() } })
 document.addEventListener('change', async e => {
-  if (e.target.id === 'tier') { await call('setting', { key: 'tier', value: e.target.value }); return loadTiers() }
-  if (e.target.id === 'region') { await call('setting', { key: 'region', value: e.target.value }); return loadTiers() }
+  if (['tier', 'region'].includes(e.target.id)) { try { await call('setting', { key: e.target.id, value: e.target.value }) } catch (err) { return toast(err.message) } return loadTiers() }
   if (e.target.name === 'core') { pick.core = Number(e.target.value); return draw() }
   if (e.target.id === 'vs') return setVs(Number(e.target.value) || null)
   const k = e.target.dataset.set
@@ -222,7 +222,7 @@ let lastImport = null
 async function onState(s) {
   const was = S
   S = s
-  if (s.catalogReady && !C) C = await call('catalog')
+  if (s.catalogReady && (!C || C.version !== s.catalogVersion)) C = await call('catalog')
   if (was && s.select && !was.select) { tab = 'now'; resetPick(); Object.assign(choose, { q: '', pos: '', want: null, slot: null }) }
   else if (s.found && !(was && was.found)) tab = 'now'
   else if (tab === 'now' && was && (was.build && was.build.championId) !== (s.build && s.build.championId)) resetPick()

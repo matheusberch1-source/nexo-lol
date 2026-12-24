@@ -62,9 +62,13 @@ class Client {
     return null
   }
   async phase() {
+    const old = this.cred
     this.cred = this.findCredentials()
-    if (!this.cred) return null
-    try { return await this.get('/lol-gameflow/v1/gameflow-phase') } catch { return null }
+    if (!this.cred) { this.last = null; return null }
+    if (old && (old.port !== this.cred.port || old.password !== this.cred.password)) this.last = null
+    // Uma ou duas respostas perdidas não contam como LoL fechado: a seleção não pode reiniciar por isso.
+    try { this.last = await this.get('/lol-gameflow/v1/gameflow-phase'); this.misses = 0 } catch { this.misses = (this.misses || 0) + 1; if (this.misses > 2) this.last = null }
+    return this.last ?? null
   }
   request(method, url, body, timeout) {
     if (!this.cred) return Promise.reject(new Error('Abra o cliente do LoL.'))
@@ -128,13 +132,16 @@ function whyItem(tags, desc) {
 const SCHEMA = 6
 class Catalog {
   constructor(dir) { this.file = path.join(dir, 'catalogo.json'); this.data = null }
+  cached() {
+    if (!this.data) { try { const d = JSON.parse(fs.readFileSync(this.file, 'utf8')); if (d && d.schema === SCHEMA) this.data = d } catch { /* primeira abertura */ } }
+    return this.data
+  }
   async load() {
-    try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { /* primeira abertura */ }
-    if (this.data && this.data.schema !== SCHEMA) this.data = null
+    this.cached()
     const [version] = await web(`${DDRAGON}/api/versions.json`)
     if (this.data && this.data.version === version && this.data.schema === SCHEMA) return this.data
     const base = `${DDRAGON}/cdn/${version}`
-    const [ch, it, ru, sp] = await Promise.all(['champion', 'item', 'runesReforged', 'summoner'].map(n => web(`${base}/data/pt_BR/${n}.json`)))
+    const [ch, it, ru, sp] = await Promise.all(['champion', 'item', 'runesReforged', 'summoner'].map(n => web(`${base}/data/pt_BR/${n}.json`, 45000)))
     const champions = {}, items = {}, runes = {}, spells = {}, trees = ru.map(s => ({ id: s.id, slots: s.slots.map(x => x.runes.map(r => r.id)) }))
     for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, title: c.title || '', tags: c.tags || [], attack: (c.info || {}).attack || 0, magic: (c.info || {}).magic || 0, difficulty: (c.info || {}).difficulty || 0, img: `${base}/img/champion/${c.image.full}`, art: `${DDRAGON}/cdn/img/champion/splash/${c.id}_0.jpg`, card: `${DDRAGON}/cdn/img/champion/loading/${c.id}_0.jpg` }
     for (const [id, i] of Object.entries(it.data)) items[id] = { name: i.name, total: i.gold.total, why: whyItem(i.tags || [], plain(i.description)), from: (i.from || []).map(Number), tags: i.tags || [], desc: plain(i.description), final: !!(i.maps && i.maps['11']) && i.gold.purchasable !== false && i.inStore !== false && !(i.into || []).length && !i.requiredChampion && i.gold.total >= 2000, img: `${base}/img/item/${i.image.full}` }
@@ -144,7 +151,8 @@ class Catalog {
     }
     for (const s of Object.values(sp.data)) spells[s.key] = { modes: s.modes || [], name: s.name, img: `${base}/img/spell/${s.image.full}` }
     this.data = { schema: SCHEMA, map: `${base}/img/map/map11.png`, version, champions, items, runes, spells, trees }
-    fs.writeFileSync(this.file, JSON.stringify(this.data))
+    this.details = new Map()
+    try { fs.writeFileSync(this.file, JSON.stringify(this.data)) } catch { /* disco cheio não impede o uso */ }
     return this.data
   }
   async champion(id) {
