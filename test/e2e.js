@@ -13,6 +13,8 @@ const mock = require('./mock')
     const win = by('index.html'), over = by('overlay.html')
     for (const p of [win, over]) { p.on('pageerror', e => errors.push(e.message)); p.on('console', c => c.type() === 'error' && errors.push(c.text())) }
     const shot = async (p, n) => { if (shots) { await p.waitForTimeout(700); await p.screenshot({ path: path.join(shots, n + '.png') }) } }
+    // Mostra a página inteira, inclusive o que fica abaixo da rolagem.
+    const shotAll = async (p, n) => { if (!shots) return; const h = await p.evaluate(() => document.querySelector('main').scrollHeight); const s = p.viewportSize(); await app.evaluate(({ BrowserWindow }, h) => BrowserWindow.getAllWindows().find(x => x.getTitle() === 'Nexo').setContentSize(1180, h), Math.min(h, 1050)); await shot(p, n); await p.evaluate(() => { const m = document.querySelector('main'); m.scrollTop = m.scrollHeight }); await shot(p, n + 'b'); await p.evaluate(() => { document.querySelector('main').scrollTop = 0 }) }
     const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => x.getTitle() === 'Nexo na partida').isVisible())
     await win.getByRole('heading', { name: 'Bem-vindo ao Nexo' }).waitFor(); await shot(win, '0-inicio')
     for (const b of ['Continuar', 'Continuar', 'Começar']) await win.getByRole('button', { name: b }).click()
@@ -80,15 +82,33 @@ const mock = require('./mock')
     await win.getByRole('button', { name: 'Agora' }).click()
     await shot(win, '2-partida'); await shot(over, '3-painel')
 
-    w.live = null; w.phase = 'Lobby'; w.session = null
-    await win.getByText('Pronto para jogar').waitFor()
+    w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 900 }, allPlayers: [{ ...w.live.allPlayers[0], items: [{ itemID: 1036, count: 1 }, { itemID: 3142, count: 1 }] }] }; await win.waitForTimeout(1500)
+    w.finished = true; w.live = null; w.phase = 'EndOfGame'; w.session = null
+    await win.getByText('Nota da partida').waitFor(); await win.getByText('Vantagem de ouro do seu time').waitFor(); await win.getByRole('heading', { name: 'Onde você morreu' }).waitFor()
+    await win.getByText('Você contra').waitFor(); assert.ok(await win.locator('.buys img').count() >= 2, 'linha do tempo das compras')
+    await win.locator('.chart').hover(); await win.getByText(/min: .* de ouro/).waitFor(); await shotAll(win, '9-pos-jogo')
+    w.phase = 'Lobby'; await win.getByRole('button', { name: 'Agora' }).click()
+    await win.getByText('Pronto para jogar').waitFor(); await win.getByText('Instabilidade para entrar').waitFor(); await win.getByRole('button', { name: 'Ver o resumo' }).waitFor()
     assert.equal(await visible(), false)
     await win.getByRole('button', { name: 'Melhores do patch' }).click()
     await win.locator('tr.click').first().waitFor(); await shot(win, '4-melhores')
+    await win.locator('#region').selectOption('br'); await win.locator('tr.click').first().waitFor()
+    await win.getByRole('button', { name: 'Duplas' }).click(); await win.getByRole('columnheader', { name: 'Suporte' }).waitFor(); await shot(win, '10-duplas')
+    await win.locator('[data-tpos=mid]').click(); await win.locator('tr.click').first().waitFor()
     await win.locator('tr.click').nth(2).click()
     await win.getByRole('heading', { name: 'Mais difíceis' }).waitFor()
     await win.getByRole('button', { name: 'Meu perfil' }).click()
-    await win.getByText('Vitória').first().waitFor(); await shot(win, '6-perfil')
+    await win.getByRole('heading', { name: 'Seus recordes' }).waitFor(); await win.locator('.chart').waitFor(); await shotAll(win, '6-perfil')
+    await win.getByRole('button', { name: 'Patch', exact: true }).click(); await win.getByRole('heading', { name: 'Quem subiu' }).waitFor(); await win.getByRole('heading', { name: 'Campeões que mudaram' }).waitFor(); await shotAll(win, '11-patch')
+    await win.getByRole('button', { name: 'Aprender' }).click(); await win.getByRole('heading', { name: 'Dica do dia' }).waitFor()
+    for (const [b, t] of [['Guia da rota', 'Treine primeiro'], ['Combos', 'Sequências básicas'], ['Selva', 'Limpeza completa começando no Azul'], ['Visão', 'Onde a visão mais ajuda'], ['Levas', 'Congelar']]) { await win.getByRole('button', { name: b }).click(); await win.getByText(t).first().waitFor(); await shot(win, '12-' + b.split(' ')[0]) }
+    await win.getByRole('button', { name: 'Teste' }).click()
+    for (let i = 0; i < 10; i++) { await win.locator('[data-answer]').first().click(); if (i === 1) await shot(win, '13-teste'); await win.locator('[data-quiznext]').click() }
+    await win.getByRole('heading', { name: 'Fim do teste' }).waitFor()
+    await win.getByRole('button', { name: 'Campeões', exact: true }).click(); await win.getByRole('searchbox').fill(''); await win.getByRole('button', { name: 'Assassinos' }).click(); assert.ok(await win.locator('#grid [data-champ="238"]').count()); await shot(win, '14-campeoes')
+    await win.locator('[data-champ="103"]').click(); await win.getByRole('button', { name: 'Habilidades' }).click(); await win.getByText('Jogando contra').waitFor(); await shotAll(win, '15-habilidades')
+    await win.getByRole('button', { name: 'Confronto' }).click(); await win.locator('#duel').selectOption('238'); await win.getByText('de vitória de Ahri').waitFor(); await shot(win, '16-confronto')
+    await win.getByRole('button', { name: 'Campeões', exact: true }).click(); await win.getByRole('button', { name: 'Assassinos' }).click()
 
     await win.keyboard.press('Control+k'); await win.locator('#find').fill('ahri'); await win.keyboard.press('Enter'); await win.getByRole('heading', { name: 'Ahri' }).waitFor(); await shot(win, '8-ahri-claro')
     w.statsDown = true
@@ -96,6 +116,8 @@ const mock = require('./mock')
     await win.getByRole('searchbox').fill('lux')
     await win.locator('#grid [data-champ]').click()
     await win.getByText('runas recomendadas pelo próprio LoL').waitFor()
+    w.secondUp = true
+    await win.getByRole('button', { name: 'Topo' }).click(); await win.getByText('números são da QQ101').waitFor()
     fs.rmSync(path.join(dir, 'lol', 'lockfile'))
     await win.getByText('LoL fechado').waitFor()
     assert.deepEqual(errors.filter(e => !/500/.test(e)), [])

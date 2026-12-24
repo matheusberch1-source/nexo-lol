@@ -3,10 +3,11 @@ const main = $('#main')
 const POSN = { top: 'Topo', jungle: 'Selva', mid: 'Meio', adc: 'Atirador', support: 'Suporte' }
 const MODEN = { ranked: "Summoner's Rift", aram: 'ARAM', urf: 'URF' }
 const TIERN = { all: 'Todos', gold_plus: 'Ouro ou mais', platinum_plus: 'Platina ou mais', emerald_plus: 'Esmeralda ou mais', diamond_plus: 'Diamante ou mais', master_plus: 'Mestre ou mais' }
+const REGION = { global: 'Mundo todo', br: 'Brasil', na: 'América do Norte', euw: 'Europa Oeste', kr: 'Coreia', lan: 'América Latina Norte', las: 'América Latina Sul', jp: 'Japão', vn: 'Vietnã' }
 const ELO = { IRON: 'Ferro', BRONZE: 'Bronze', SILVER: 'Prata', GOLD: 'Ouro', PLATINUM: 'Platina', EMERALD: 'Esmeralda', DIAMOND: 'Diamante', MASTER: 'Mestre', GRANDMASTER: 'Grão-Mestre', CHALLENGER: 'Desafiante' }
 const SHARD = { 5001: 'Vida por nível', 5005: 'Velocidade de ataque', 5007: 'Aceleração', 5008: 'Força adaptativa', 5010: 'Velocidade', 5011: 'Vida', 5013: 'Tenacidade' }
 let S = null, C = null, tab = 'now', drawn = ''
-const ui = { champ: null, pos: null, mode: 'ranked', build: null, err: null, q: '', tpos: 'mid', tmode: 'ranked', tiers: null, profile: null, perr: null, busy: false }
+const ui = { champ: null, sub: 'build', pos: null, mode: 'ranked', build: null, err: null, q: '', tpos: 'mid', tmode: 'ranked', tiers: null, profile: null, perr: null, busy: false }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pc = (v, d = 1) => v == null ? '–' : (v * 100).toFixed(d).replace('.', ',') + '%'
@@ -25,8 +26,13 @@ function playersView() {
   const col = (t, name) => `<section><h2>${name}</h2><table>${t.map(p => `<tr><td><div class="champ">${img(champ(p.championId), 's')}<div>${esc((champ(p.championId) || {}).name || '?')}<br><small class="dim">${p.name ? esc(p.name) : 'Nome oculto'}</small></div></div></td><td>${p.name ? esc(rankText(p.rank)) : ''}</td><td class="num dim">${wr(p.rank)}</td></tr>`).join('')}</table></section>`
   return `<div class="cols">${col(S.players[0], 'Time azul')}${col(S.players[1], 'Time vermelho')}</div><br>`
 }
+const service = () => (S.service || []).length ? `<div class="alert"><b>${esc(S.service[0].kind)} no servidor:</b> ${esc(S.service[0].title)}${S.service[0].more ? `<br><small class="dim">${esc(S.service[0].more.slice(0, 260))}</small>` : ''}</div>` : ''
 const views = {
-  now() {
+  match: () => matchPage(),
+  patch: () => patchPage(),
+  learn: () => learnPage(),
+  now() { return service() + views.main() + (S.finished && !S.select && !S.live && !['GameStart', 'InProgress', 'Reconnect'].includes(S.phase) ? `<button class="plain" data-match="${S.finished}">Ver o resumo da última partida</button>` : '') },
+  main() {
     const b = S.build
     if (S.players || S.live || ['GameStart', 'InProgress', 'Reconnect'].includes(S.phase)) return (S.players ? playersView() : '') + (b ? buildView(b) : S.live ? empty('Partida em andamento', S.buildError || 'Buscando a build do seu campeão.') : empty('Carregando a partida', 'O painel aparece sobre o jogo quando ela começar.'))
     if (S.select) {
@@ -41,14 +47,14 @@ const views = {
     return empty('Abra o LoL', 'O Nexo se conecta sozinho quando o cliente estiver aberto. Se já está aberto e nada mudou, mostre onde o jogo está instalado.', '<button class="plain" data-folder>Escolher pasta do LoL</button>')
   },
   champs() {
-    if (ui.champ) return `<div class="tabs"><button class="plain" data-back>Voltar</button>${Object.entries(POSN).map(([k, v]) => `<button class="plain ${ui.mode === 'ranked' && (ui.pos || (ui.build && ui.build.position)) === k ? 'on' : ''}" data-pos="${k}">${v}</button>`).join('')}<button class="plain ${ui.mode === 'aram' ? 'on' : ''}" data-pos="aram">ARAM</button></div>` + (ui.build ? buildView(ui.build) : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-again>Tentar de novo</button>') : '<p class="dim">Buscando a build…</p>')
-    return `<div class="head"><h1 class="grow">Campeões</h1><input type="search" id="q" placeholder="Buscar campeão" aria-label="Buscar campeão" value="${esc(ui.q)}"></div><div class="grid" id="grid">${gridHtml()}</div>`
+    if (ui.champ) return `<div class="tabs subs">${[['build', 'Build'], ['skills', 'Habilidades'], ['duel', 'Confronto']].map(([k, v]) => `<button class="plain ${ui.sub === k ? 'on' : ''}" data-sub="${k}">${v}</button>`).join('')}</div><div class="tabs"><button class="plain" data-back>Voltar</button>${Object.entries(POSN).map(([k, v]) => `<button class="plain ${ui.mode === 'ranked' && (ui.pos || (ui.build && ui.build.position)) === k ? 'on' : ''}" data-pos="${k}">${v}</button>`).join('')}<button class="plain ${ui.mode === 'aram' ? 'on' : ''}" data-pos="aram">ARAM</button></div>` + (ui.sub === 'skills' ? skillsPage(ui.champ) : ui.sub === 'duel' ? duelPage(ui.champ) : ui.build ? buildView(ui.build) : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-again>Tentar de novo</button>') : '<p class="dim">Buscando a build…</p>')
+    return `<div class="head"><h1 class="grow">Campeões</h1><input type="search" id="q" placeholder="Buscar campeão" aria-label="Buscar campeão" value="${esc(ui.q)}"></div><div class="tabs">${Object.entries(CLASS).map(([k, v]) => `<button class="plain ${more.cls === k ? 'on' : ''}" data-cls="${k}" aria-pressed="${more.cls === k}">${v}</button>`).join('')}<button class="plain ${more.easy ? 'on' : ''}" data-easy aria-pressed="${more.easy}">Fáceis de aprender</button></div><div class="grid" id="grid">${gridHtml()}</div>`
   },
   tiers() {
     const t = ui.tiers
-    return `<div class="head"><h1 class="grow">Melhores do patch</h1><select id="tier" aria-label="Elo">${Object.entries(TIERN).map(([k, v]) => `<option value="${k}" ${S.settings.tier === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-    <div class="tabs">${Object.entries({ ...POSN, aram: 'ARAM' }).map(([k, v]) => `<button class="plain ${(ui.tmode === 'aram' ? 'aram' : ui.tpos) === k ? 'on' : ''}" data-tpos="${k}">${v}</button>`).join('')}</div>
-    ${ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-tagain>Tentar de novo</button>') : !t ? '<p class="dim">Buscando…</p>' : `<table><tr><th class="num">#</th><th>Campeão</th><th>Nível</th><th class="num">Vitória</th><th class="num">Escolha</th><th class="num">Banimento</th></tr>${t.map((x, i) => `<tr class="click" data-champ="${x.id}"><td class="num dim">${i + 1}</td><td><div class="champ">${img(champ(x.id), 's')}${esc((champ(x.id) || {}).name || '?')}</div></td><td class="${x.tier <= 1 ? 'good' : 'dim'}">${x.tier === 0 ? 'OP' : x.tier ?? '–'}</td><td class="num">${pc(x.win)}</td><td class="num">${pc(x.pick)}</td><td class="num">${pc(x.ban)}</td></tr>`).join('')}</table>`}`
+    return `<div class="head"><h1 class="grow">Melhores do patch</h1>${ui.tmode === 'duos' ? '' : `<select id="region" aria-label="Região">${Object.entries(REGION).map(([k, v]) => `<option value="${k}" ${S.settings.region === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`}<select id="tier" aria-label="Elo">${Object.entries(TIERN).map(([k, v]) => `<option value="${k}" ${S.settings.tier === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
+    <div class="tabs">${Object.entries({ ...POSN, aram: 'ARAM', duos: 'Duplas' }).map(([k, v]) => `<button class="plain ${(ui.tmode !== 'ranked' ? ui.tmode : ui.tpos) === k ? 'on' : ''}" data-tpos="${k}">${v}</button>`).join('')}</div>
+    ${ui.tmode === 'duos' ? duosPage() : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-tagain>Tentar de novo</button>') : !t ? '<p class="dim">Buscando…</p>' : `<table><tr><th class="num">#</th><th>Campeão</th><th>Nível</th><th class="num">Vitória</th><th class="num">Escolha</th><th class="num">Banimento</th></tr>${t.map((x, i) => `<tr class="click" data-champ="${x.id}"><td class="num dim">${i + 1}</td><td><div class="champ">${img(champ(x.id), 's')}${esc((champ(x.id) || {}).name || '?')}</div></td><td class="${x.tier <= 1 ? 'good' : 'dim'}">${x.tier === 0 ? 'OP' : x.tier ?? '–'}</td><td class="num">${pc(x.win)}</td><td class="num">${pc(x.pick)}</td><td class="num">${pc(x.ban)}</td></tr>`).join('')}</table>`}`
   },
   profile() {
     const p = ui.profile
@@ -57,17 +63,17 @@ const views = {
     if (!p) return '<p class="dim">Lendo suas partidas…</p>'
     return `<div class="head"><div class="grow"><h1>${esc(p.name)} <span class="dim">#${esc(p.tag)}</span></h1><span class="dim">Nível ${esc(p.level)}</span></div><div><b>${esc(rankText(p.rank))}</b><br><span class="dim num">${wr(p.rank)}</span></div><button class="plain" data-pagain>Atualizar</button></div>
     ${p.tips.length ? `<section><h2>Suas últimas partidas em números</h2>${p.tips.map(t => `<div class="row"><b class="label ${t.ok ? 'good' : 'warn'}">${t.title}</b>${t.text}</div>`).join('')}</section><br>` : ''}
-    ${p.historyError ? '<p class="warn">O LoL não entregou o histórico agora. Abaixo está o que o Nexo já guardou.</p>' : ''}${p.total ? `<p class="dim">${p.total} partidas guardadas no seu PC. ${p.total > 40 ? 'Abaixo, as 40 últimas.' : ''}</p>` : ''}${`<table><tr><th>Campeão</th><th>Resultado</th><th class="num">A/M/A</th><th class="num">Farm</th><th class="num">Visão</th><th>Itens</th></tr>${p.matches.map(m => `<tr><td><div class="champ">${img(champ(m.championId), 's')}${esc((champ(m.championId) || {}).name || '?')}</div></td><td class="${m.remake ? 'dim' : m.win ? 'win' : 'loss'}">${m.remake ? 'Refeita' : m.win ? 'Vitória' : 'Derrota'}</td><td class="num">${m.k}/${m.d}/${m.a}</td><td class="num">${m.cs} <span class="dim">(${n1(m.csMin)})</span></td><td class="num">${m.vision}</td><td><div class="row">${m.items.map(i => item(i, 's')).join('')}</div></td></tr>`).join('')}</table>`}`
+    ${progressView(p)}${p.historyError ? '<p class="warn">O LoL não entregou o histórico agora. Abaixo está o que o Nexo já guardou.</p>' : ''}${p.total ? `<p class="dim">${p.total} partidas guardadas no seu PC. ${p.total > 40 ? 'Abaixo, as 40 últimas.' : ''}</p>` : ''}${`<table><tr><th>Campeão</th><th>Resultado</th><th class="num">A/M/A</th><th class="num">Farm</th><th class="num">Visão</th><th>Itens</th></tr>${p.matches.map(m => `<tr class="click" data-match="${m.id}"><td><div class="champ">${img(champ(m.championId), 's')}${esc((champ(m.championId) || {}).name || '?')}</div></td><td class="${m.remake ? 'dim' : m.win ? 'win' : 'loss'}">${m.remake ? 'Refeita' : m.win ? 'Vitória' : 'Derrota'}</td><td class="num">${m.k}/${m.d}/${m.a}</td><td class="num">${m.cs} <span class="dim">(${n1(m.csMin)})</span></td><td class="num">${m.vision}</td><td><div class="row">${m.items.map(i => item(i, 's')).join('')}</div></td></tr>`).join('')}</table>`}`
   },
   config: () => configView()
 }
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button data-champ="${c.id}">${img(c)}${esc(c.name)}</button></div>`).join('') || '<p class="dim">Nenhum campeão com esse nome.</p>'
+const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q)) && (!more.cls || c.tags.includes(more.cls)) && (!more.easy || (c.difficulty > 0 && c.difficulty <= 4))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button data-champ="${c.id}">${img(c)}${esc(c.name)}</button></div>`).join('') || '<p class="dim">Nenhum campeão encontrado.</p>'
 
 function draw() {
   if (!S) return
   look()
-  document.querySelectorAll('nav button').forEach(b => { b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false') })
+  document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.tab === (tab === 'match' ? 'profile' : tab); b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false') })
   $('#status').className = 'status' + (S.connected || S.live ? ' ok' : '')
   $('#status').textContent = S.live ? 'Em partida' : S.connected ? 'LoL conectado' : 'LoL fechado'
   const up = S.update ? `<b>Versão ${esc(S.update.version)} disponível</b><ul>${S.update.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><button data-update>Atualizar</button>` : ''
@@ -77,13 +83,16 @@ function draw() {
   if (html !== drawn) { main.innerHTML = html; drawn = html }
 }
 async function openChamp(id, pos, mode) {
+  if (ui.champ !== id || tab !== 'champs') { ui.sub = 'build'; more.vs = null; more.vsData = null }
   Object.assign(ui, { champ: id, pos, mode, build: null, err: null }); resetPick(); tab = 'champs'; draw()
   try { const b = await call('build', { championId: id, position: pos, mode }); if (ui.champ === id && ui.pos === pos && ui.mode === mode) ui.build = b } catch (e) { ui.err = e.message }
   draw()
+  if (ui.sub === 'duel' && more.vs) loadDuel(more.vs)
 }
 let tierReq = 0
 async function loadTiers() {
   const r = ++tierReq
+  if (ui.tmode === 'duos') return loadDuos()
   ui.tiers = null; ui.err = null; draw()
   try { const t = await call('tierlist', { mode: ui.tmode, position: ui.tpos }); if (r === tierReq) ui.tiers = t } catch { if (r === tierReq) ui.err = 'Não consegui buscar as estatísticas agora.' }
   draw()
@@ -100,6 +109,7 @@ function go(t) {
   draw(); main.scrollTop = 0
   if (t === 'tiers') loadTiers()
   if (t === 'profile' && S.connected) loadProfile()
+  if (t === 'patch' && !more.patch) loadPatch()
 }
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-tab],[data-import],[data-rune],[data-champ],[data-pos],[data-tpos],[data-back],[data-again],[data-tagain],[data-pagain],[data-folder],[data-catalog],[data-update],[data-find],[data-fav],[data-info],[data-save],[data-drop],[data-compare],[data-move],[data-key],[data-close],[data-step],[data-search]')
@@ -131,7 +141,7 @@ document.addEventListener('click', async e => {
   if (d.champ && pop.open) pop.close()
   if (d.champ) return openChamp(Number(d.champ), tab === 'tiers' && ui.tmode === 'ranked' ? ui.tpos : null, tab === 'tiers' ? ui.tmode : 'ranked')
   if (d.pos) return openChamp(ui.champ, d.pos === 'aram' ? null : d.pos, d.pos === 'aram' ? 'aram' : 'ranked')
-  if (d.tpos) { if (d.tpos === 'aram') ui.tmode = 'aram'; else { ui.tmode = 'ranked'; ui.tpos = d.tpos } return loadTiers() }
+  if (d.tpos) { if (['aram', 'duos'].includes(d.tpos)) ui.tmode = d.tpos; else { ui.tmode = 'ranked'; ui.tpos = d.tpos } return loadTiers() }
   if ('back' in d) return go('champs')
   if ('again' in d) return openChamp(ui.champ, ui.pos, ui.mode)
   if ('tagain' in d) return loadTiers()
@@ -152,6 +162,7 @@ main.addEventListener('keydown', e => { if (['Enter', ' '].includes(e.key) && e.
 document.addEventListener('input', e => { if (e.target.id === 'q') { ui.q = e.target.value; $('#grid').innerHTML = gridHtml() } })
 document.addEventListener('change', async e => {
   if (e.target.id === 'tier') { await call('setting', { key: 'tier', value: e.target.value }); return loadTiers() }
+  if (e.target.id === 'region') { await call('setting', { key: 'region', value: e.target.value }); return loadTiers() }
   if (e.target.name === 'core') { pick.core = Number(e.target.value); return draw() }
   if (e.target.id === 'vs') {
     const base = tab === 'champs' ? ui.build : S.build, id = Number(e.target.value) || null
@@ -173,6 +184,7 @@ async function onState(s) {
   if (was && s.select && !was.select) { tab = 'now'; resetPick() }
   else if (tab === 'now' && was && (was.build && was.build.championId) !== (s.build && s.build.championId)) resetPick()
   if (!was && !s.settings.welcomed) welcome()
+  if (was && s.finished && s.finished !== was.finished && s.settings.recap && !s.select && !s.live) openMatch(s.finished)
   if (tab === 'profile' && s.connected && !(was && was.connected)) loadProfile()
   const k = JSON.stringify(s.imported)
   if (s.imported && k !== lastImport && !ui.busy) toast(s.imported.results.map(x => x.ok ? `${x.what}: enviado` : `${x.what}: ${x.error}`).join('\n'))

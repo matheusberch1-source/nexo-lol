@@ -1,10 +1,12 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, dialog, Tray, Menu, nativeImage } = require('electron')
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, dialog, Tray, Menu, nativeImage, shell } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const L = require('./logic')
 const P = require('./select')
 const ICON = require('./icon')
-const { Client, Catalog, Stats, live } = require('./sources')
+const G = require('./post')
+const X = require('./patch')
+const { Client, Catalog, Stats, live, serverStatus } = require('./sources')
 const U = require('../updater')
 
 const UPDATE_URL = (!app.isPackaged && process.env.NEXO_UPDATE) || 'https://raw.githubusercontent.com/matheusberch1-source/nexo-lol/main/update/nexo.json'
@@ -19,7 +21,7 @@ const SETTINGS = {
   scale: [1, range(0.7, 1.6)], opacity: [0.84, range(0.2, 1)], mini: [false, bool], showItems: [true, bool], showExtra: [true, bool], showSkills: [true, bool], showNumbers: [true, bool], hold: [false, bool],
   keyHide: ['Ctrl+Shift+X', isKey], keyCycle: ['Ctrl+Shift+C', isKey], keyHold: ['Ctrl+Shift+Z', isKey],
   theme: ['dark', oneOf('dark', 'light')], accent: ['verde', oneOf('verde', 'dourado', 'roxo', 'vermelho', 'azul')], font: [1, range(1, 1.5)], anim: [true, bool], art: [true, bool],
-  tray: [true, bool], startup: [false, bool], popup: [true, bool], light: [false, bool], welcomed: [false, bool]
+  tray: [true, bool], startup: [false, bool], popup: [true, bool], recap: [true, bool], region: ['global', oneOf('global', 'br', 'na', 'euw', 'kr', 'lan', 'las', 'jp', 'vn')], light: [false, bool], welcomed: [false, bool]
 }
 const KEYS = ['keyHide', 'keyCycle', 'keyHold']
 const DEFAULTS = { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v[0]])), folder: '' }
@@ -35,8 +37,8 @@ const store = name => ({
   get() { if (!this.data) { try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.data = {} } } return this.data },
   save() { fs.writeFileSync(this.file, JSON.stringify(this.data)) }
 })
-let mine, history
-const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, version: global.nexo.version, update: null }
+let mine, history, elo, bought
+const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], version: global.nexo.version, update: null }
 
 const send = () => {
   for (const w of [win, overlay]) {
@@ -54,11 +56,13 @@ async function getBuild({ championId, position, mode, against, standard }) {
   }
   try {
     const b = await stats.build(championId, pos, mode, settings.tier, { against })
+    if (b.savedAt && mode === 'ranked' && !against) { try { return await stats.second(championId, pos) } catch { /* fica com a guardada */ } }
     if (against && !b.runes.length) throw Object.assign(new Error('Poucas partidas entre esses dois campeões para montar uma build.'), { few: true })
     return b
   } catch (e) {
     if (e.few) throw e
     if (against) throw new Error('Não consegui buscar esse confronto agora.', { cause: e })
+    if (mode === 'ranked') { try { return await stats.second(championId, pos) } catch { /* tenta a do próprio LoL */ } }
     try {
       const pages = await client.officialRunes(championId, pos, mode)
       if (pages.length) return { source: 'Riot', championId, position: pos, mode, stats: null, runes: pages, spells: pages[0].spells, core: [], last: [], skills: [], skillMax: [], counters: [], lengths: [] }
@@ -111,7 +115,7 @@ async function loadMastery() {
 async function syncHistory() {
   const me = await client.get('/lol-summoner/v1/current-summoner')
   const all = history.get(), id = me.puuid || String(me.summonerId)
-  const pages = all[id] ? 1 : 5
+  const pages = all[id] && all[id].slice(0, 60).every(m => 'pos' in m) ? 1 : 5
   for (let i = 0; i < pages; i++) {
     const h = await client.get(`/lol-match-history/v1/products/lol/current-summoner/matches?begIndex=${i * 20}&endIndex=${i * 20 + 19}`)
     const got = ((h.games && h.games.games) || []).map(L.matchSummary).filter(Boolean)
@@ -122,6 +126,49 @@ async function syncHistory() {
   return { me, matches: all[id] || [] }
 }
 let recent = []
+async function readRank(me) {
+  const r = rankOf(await client.get('/lol-ranked/v1/current-ranked-stats'))
+  if (r) { const all = elo.get(), id = me.puuid || String(me.summonerId), next = G.trackElo(all[id] || [], r, Date.now()); if (next !== all[id]) { all[id] = next; elo.save() } }
+  return r
+}
+
+// Compras: o Nexo anota os itens que aparecem na sua bolsa durante a partida.
+let game = { id: null, bag: null, buys: [] }
+function noteBuys(me, time) {
+  if (time < game.time) game = { id: game.id, bag: null, buys: [] }
+  game.time = time
+  const bag = {}
+  for (const i of me.items || []) bag[i.itemID] = (bag[i.itemID] || 0) + (i.count || 1)
+  if (game.bag) for (const id in bag) for (let n = game.bag[id] || 0; n < bag[id]; n++) game.buys.push({ m: Math.floor(time / 60), id: Number(id) })
+  else game.buys = Object.keys(bag).map(id => ({ m: Math.floor(time / 60), id: Number(id) }))
+  game.bag = bag
+}
+async function matchEnded(id) {
+  if (game.buys.length) {
+    const all = bought.get(); all[id] = game.buys
+    for (const k of Object.keys(all).slice(0, -200)) delete all[k]
+    bought.save()
+  }
+  game = { id: null, bag: null, buys: [] }
+  for (let i = 0; i < 12; i++) {
+    await new Promise(ok => setTimeout(ok, i ? 5000 : 1500))
+    try {
+      const h = await syncHistory(); recent = h.matches
+      if (!recent.some(m => m.id === id)) continue
+      readRank(h.me).catch(() => {})
+      state.finished = id; send()
+      if (settings.recap && settings.popup) popUp()
+      return
+    } catch { /* o LoL ainda está fechando a partida */ }
+  }
+}
+let statusAt = 0
+async function checkService() {
+  if (Date.now() - statusAt < 300e3) return
+  statusAt = Date.now()
+  const region = state.connected ? (await client.get('/riotclient/region-locale').catch(() => ({}))).region : null
+  state.service = await serverStatus(region).catch(() => []); send()
+}
 
 let adviceKey = null
 async function advise(sel, mode) {
@@ -180,7 +227,10 @@ async function tick() {
   state.connected = !!client.cred && phase !== null
   if (changed && phase !== 'InProgress') state.players = null
   if (changed && phase === 'ChampSelect' && settings.popup) popUp()
-  if (changed && state.connected && ['None', 'Lobby', 'EndOfGame', 'ChampSelect'].includes(phase)) syncHistory().then(r => { recent = r.matches; adviceKey = null }).catch(() => {})
+  if (phase === 'InProgress' && !game.id) game.id = ((await client.get('/lol-gameflow/v1/session').catch(() => ({}))).gameData || {}).gameId || null
+  if (game.id && ['WaitingForStats', 'PreEndOfGame', 'EndOfGame', 'Lobby', 'None', 'Matchmaking'].includes(phase)) { const id = game.id; game.id = null; matchEnded(id).catch(() => {}) }
+  checkService().catch(() => {})
+  if (changed && state.connected && ['None', 'Lobby', 'EndOfGame', 'ChampSelect'].includes(phase)) syncHistory().then(r => { recent = r.matches; adviceKey = null; return readRank(r.me) }).catch(() => {})
 
   if (phase === 'ChampSelect') {
     try {
@@ -209,6 +259,7 @@ async function tick() {
       const known = lastSelection && lastSelection.championId === champ.id ? lastSelection.position : L.toPosition(me.position)
       await follow(champ.id, known, mode, false)
     }
+    if (me) noteBuys(me, data.gameData.gameTime)
     state.live = L.liveView(data, settings)
     if (!settings.playerRanks) state.players = null
     else if (!state.players && phase === 'InProgress') { try { state.players = await loadPlayers() } catch { /* tenta de novo depois */ } }
@@ -333,8 +384,38 @@ const calls = {
   },
   dropMine(build) { delete mine.get()[buildId(build)]; mine.save(); buildKey = null; send() },
   import: importBuild,
+  champion: id => catalog.champion(id),
+  async patch() {
+    const [official, moves] = await Promise.allSettled([catalog.patch(), (async () => {
+      const [now, before] = await stats.versions()
+      return { now, before, ...X.movers(await stats.list('ranked', settings.tier, 'global', before), await stats.list('ranked', settings.tier)) }
+    })()])
+    if (official.status === 'rejected' && moves.status === 'rejected') throw new Error('Não consegui comparar os patches agora.')
+    return { official: official.value || null, moves: moves.value || null }
+  },
+  notes: () => shell.openExternal('https://www.leagueoflegends.com/pt-br/news/tags/patch-notes/'),
+  async matchup({ a, b, position }) {
+    const [data, da, db] = await Promise.all([stats.counters(a, position, settings.tier), catalog.champion(a), catalog.champion(b)])
+    const row = data.find(x => x.champion_id === b)
+    return { a, b, position, play: row ? row.play : 0, win: row && row.play ? row.win / row.play : null, tips: da.tips, against: db.against }
+  },
+  async duos() {
+    const list = await stats.list('ranked', settings.tier)
+    const adcs = list.map(c => ({ id: c.id, p: (c.positions || []).find(x => x.name === 'ADC') })).filter(x => x.p).sort((x, y) => x.p.stats.tier_data.rank - y.p.stats.tier_data.rank).slice(0, 12)
+    const out = []
+    for (let i = 0; i < adcs.length; i += 4) out.push(...(await Promise.all(adcs.slice(i, i + 4).map(x => stats.synergies(x.id, 'adc', 'support', settings.tier).then(l => l.map(s => ({ adc: x.id, support: s.synergy_champion_id, win: s.win_rate, play: s.play }))).catch(() => [])))).flat())
+    if (!out.length) throw new Error('Sem dados de duplas')
+    return out.filter(x => x.play >= 300).sort((x, y) => y.win - x.win).slice(0, 20)
+  },
+  async match(id) {
+    const me = await client.get('/lol-summoner/v1/current-summoner'), g = await client.get(`/lol-match-history/v1/games/${Number(id)}`)
+    const t = await client.get(`/lol-match-history/v1/game-timelines/${Number(id)}`).catch(() => null)
+    const v = G.matchView(g, t, me, history.get()[me.puuid || String(me.summonerId)] || [], bought.get()[id], settings.csGoal, L.RIFT.includes(g.queueId))
+    if (!v) throw new Error('Não achei você nesta partida.')
+    return v
+  },
   async tierlist({ mode, position }) {
-    const list = await stats.list(mode, settings.tier)
+    const list = await stats.list(mode, settings.tier, settings.region)
     return list.map(c => {
       const p = mode === 'ranked' ? (c.positions || []).find(x => x.name.toLowerCase() === position) : null
       const s = mode === 'ranked' ? p && p.stats : c.average_stats
@@ -342,13 +423,13 @@ const calls = {
     }).filter(Boolean).sort((a, b) => a.rank - b.rank)
   },
   async profile() {
-    const r = await client.get('/lol-ranked/v1/current-ranked-stats').catch(() => null)
     let h = null
     try { h = await syncHistory() } catch { /* mostra o resto mesmo sem histórico */ }
     const me = h ? h.me : await client.get('/lol-summoner/v1/current-summoner')
+    const rank = await readRank(me).catch(() => null)
     const matches = h ? h.matches : history.get()[me.puuid || String(me.summonerId)] || []
     recent = matches
-    return { name: me.gameName, tag: me.tagLine, level: me.summonerLevel, rank: r ? rankOf(r) : null, total: matches.length, matches: matches.slice(0, 40), historyError: !h, tips: L.coach(matches, settings.csGoal) }
+    return { name: me.gameName, tag: me.tagLine, level: me.summonerLevel, rank, elo: (elo.get()[me.puuid || String(me.summonerId)] || []).slice(-200), progress: G.progress(matches, rank), total: matches.length, matches: matches.slice(0, 40), historyError: !h, tips: L.coach(matches, settings.csGoal) }
   },
   setting({ key, value }) {
     if (!Object.hasOwn(SETTINGS, key) || !SETTINGS[key][1](value)) throw new Error(KEYS.includes(key) ? 'Use Ctrl, Alt ou Shift com uma letra ou número, ou uma tecla de F1 a F12.' : 'Ajuste inválido.')
@@ -388,7 +469,7 @@ app.whenReady().then(async () => {
     if (typeof saved.folder === 'string') settings.folder = saved.folder
   } catch { /* primeira abertura */ }
   catalog = new Catalog(app.getPath('userData')); stats = new Stats(app.getPath('userData')); stats.prune()
-  mine = store('minhas'); history = store('historico')
+  mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras')
   createWindows()
   registerKeys()
   const auto = () => findUpdate().catch(() => {})

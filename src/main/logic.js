@@ -1,4 +1,5 @@
 // Regras puras do app: sem rede e sem Electron, para poderem ser testadas.
+const { positionOf } = require('./post')
 const TAG = 'Nexo'
 const POS = { top: 'top', jungle: 'jungle', middle: 'mid', mid: 'mid', bottom: 'adc', adc: 'adc', utility: 'support', support: 'support' }
 const toPosition = p => POS[String(p || '').toLowerCase()] || null
@@ -135,7 +136,7 @@ function matchSummary(g) {
     remake: g.gameDuration < 300, k: s.kills, d: s.deaths, a: s.assists, cs, csMin: min ? cs / min : 0,
     vision: s.visionScore || 0, visionMin: min ? (s.visionScore || 0) / min : 0, min,
     items: [0, 1, 2, 3, 4, 5].map(i => s[`item${i}`]).filter(Boolean),
-    support: /SUPPORT/.test((p.timeline || {}).role || '')
+    support: /SUPPORT/.test((p.timeline || {}).role || ''), pos: RIFT.includes(g.queueId) ? positionOf(p) : null, dmg: s.totalDamageDealtToChampions || 0
   }
 }
 
@@ -157,4 +158,4 @@ function coach(matches, csGoal) {
   return tips
 }
 
-module.exports = { TAG, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach }
+module.exports = { TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach }

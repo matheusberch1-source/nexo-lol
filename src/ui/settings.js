@@ -32,13 +32,14 @@ function configView() {
   ${chk('anim', 'Animações suaves', 'Na troca de telas.')}
   <h2 class="part">Funcionamento</h2>
   ${chk('popup', 'Aparecer sozinho na seleção', 'A janela vem para a frente quando a escolha de campeão começa.')}
+  ${chk('recap', 'Abrir o resumo ao fim da partida', 'Mostra a nota, os gráficos e o que melhorar.')}
   ${chk('tray', 'Ficar perto do relógio ao fechar', 'O X esconde o Nexo. Para sair de vez, clique com o botão direito no ícone.')}
   ${chk('startup', 'Abrir junto com o Windows', 'Abre escondido, perto do relógio.')}
   ${chk('light', 'Modo leve', 'Consulta o jogo menos vezes e desliga arte e animações.')}
   ${chk('playerRanks', 'Elo dos jogadores da partida', 'Mostra o elo depois que a partida começa. As regras da Riot para apps são restritas nesse ponto, por isso vem desligado. Quem está oculto continua oculto.')}
   <div class="set"><b>Pasta do LoL</b><button class="plain" data-folder>Escolher</button><small>${esc(s.folder || 'Encontrada automaticamente')}</small></div>
   <div class="set"><b>Versão ${esc(S.version)}</b><button class="plain" data-find>Procurar atualização</button><small>O Nexo também procura sozinho.</small></div>
-  <br><p class="dim">Estatísticas: OP.GG. Nomes e imagens: Data Dragon, da Riot Games.</p>
+  <br><p class="dim">Estatísticas: OP.GG. Se ele falhar, o Nexo usa a QQ101, do servidor chinês. Nomes e imagens: Data Dragon, da Riot Games.</p>
   <p class="dim">Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>`
 }
 

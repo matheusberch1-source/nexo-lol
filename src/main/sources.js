@@ -4,9 +4,13 @@ const path = require('node:path')
 const https = require('node:https')
 const crypto = require('node:crypto')
 const L = require('./logic')
+const X = require('./patch')
+const Q = require('./second')
 
 const DDRAGON = process.env.NEXO_DDRAGON || 'https://ddragon.leagueoflegends.com'
 const STATS = process.env.NEXO_STATS || 'https://lol-api-champion.op.gg'
+const STATS2 = process.env.NEXO_STATS2 || 'https://mlol.qt.qq.com'
+const STATUS = process.env.NEXO_STATUS || 'https://lol.secure.dyn.riotcdn.net/channels/public/x/status'
 const LIVE_PORT = Number(process.env.NEXO_LIVE_PORT || 2999)
 
 // O jogo usa um certificado próprio. A checagem só é dispensada em 127.0.0.1.
@@ -105,13 +109,13 @@ class Client {
 
 const live = () => local({ port: LIVE_PORT, url: '/liveclientdata/allgamedata', timeout: 2500 })
 
-async function web(url) {
-  const r = await fetch(url, { signal: AbortSignal.timeout(12000) })
+async function web(url, ms = 12000) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(ms) })
   if (!r.ok) throw Object.assign(new Error(`HTTP ${r.status}`), { status: r.status })
   return r.json()
 }
 
-const SCHEMA = 2
+const SCHEMA = 3
 class Catalog {
   constructor(dir) { this.file = path.join(dir, 'catalogo.json'); this.data = null }
   async load() {
@@ -122,17 +126,50 @@ class Catalog {
     const base = `${DDRAGON}/cdn/${version}`
     const [ch, it, ru, sp] = await Promise.all(['champion', 'item', 'runesReforged', 'summoner'].map(n => web(`${base}/data/pt_BR/${n}.json`)))
     const champions = {}, items = {}, runes = {}, spells = {}
-    for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, title: c.title || '', tags: c.tags || [], attack: (c.info || {}).attack || 0, magic: (c.info || {}).magic || 0, img: `${base}/img/champion/${c.image.full}`, art: `${DDRAGON}/cdn/img/champion/splash/${c.id}_0.jpg` }
+    for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, title: c.title || '', tags: c.tags || [], attack: (c.info || {}).attack || 0, magic: (c.info || {}).magic || 0, difficulty: (c.info || {}).difficulty || 0, img: `${base}/img/champion/${c.image.full}`, art: `${DDRAGON}/cdn/img/champion/splash/${c.id}_0.jpg` }
     for (const [id, i] of Object.entries(it.data)) items[id] = { name: i.name, total: i.gold.total, tags: i.tags || [], desc: plain(i.description), final: !!(i.maps && i.maps['11']) && i.gold.purchasable !== false && i.inStore !== false && !(i.into || []).length && !i.requiredChampion && i.gold.total >= 2000, img: `${base}/img/item/${i.image.full}` }
     for (const s of ru) {
       runes[s.id] = { name: s.name, img: `${DDRAGON}/cdn/img/${s.icon}` }
       s.slots.forEach((slot, n) => slot.runes.forEach(r => { runes[r.id] = { name: r.name, desc: plain(r.longDesc), img: `${DDRAGON}/cdn/img/${r.icon}`, keystone: n === 0 } }))
     }
     for (const s of Object.values(sp.data)) spells[s.key] = { name: s.name, img: `${base}/img/spell/${s.image.full}` }
-    this.data = { schema: SCHEMA, version, champions, items, runes, spells }
+    this.data = { schema: SCHEMA, map: `${base}/img/map/map11.png`, version, champions, items, runes, spells }
     fs.writeFileSync(this.file, JSON.stringify(this.data))
     return this.data
   }
+  async champion(id) {
+    this.details ||= new Map()
+    if (this.details.has(id)) return this.details.get(id)
+    const c = this.data.champions[id], base = `${DDRAGON}/cdn/${this.data.version}`
+    const d = (await web(`${base}/data/pt_BR/champion/${c.key}.json`)).data[c.key]
+    const out = {
+      id, tips: (d.allytips || []).map(plain), against: (d.enemytips || []).map(plain),
+      passive: { name: d.passive.name, desc: plain(d.passive.description), img: `${base}/img/passive/${d.passive.image.full}` },
+      spells: d.spells.map((s, i) => ({ key: 'QWER'[i], name: s.name, desc: plain(s.description), cooldown: s.cooldownBurn, cost: s.costBurn, range: s.rangeBurn, img: `${base}/img/spell/${s.image.full}` }))
+    }
+    this.details.set(id, out)
+    return out
+  }
+  async patch() {
+    const versions = await web(`${DDRAGON}/api/versions.json`), now = versions[0], before = X.previous(versions)
+    const file = path.join(path.dirname(this.file), 'patch.json')
+    try { const s = JSON.parse(fs.readFileSync(file, 'utf8')); if (s.now === now && s.before === before) return s } catch { /* primeira comparação */ }
+    const get = (v, n) => web(`${DDRAGON}/cdn/${v}/data/pt_BR/${n}.json`, 60000)
+    const [a, b, c, d] = await Promise.all([get(before, 'championFull'), get(now, 'championFull'), get(before, 'item'), get(now, 'item')])
+    const out = { now, before, champions: X.champions(a.data, b.data), items: X.items(c.data, d.data) }
+    fs.writeFileSync(file, JSON.stringify(out))
+    return out
+  }
+}
+
+const PLATFORM = { BR: 'br1', NA: 'na1', EUW: 'euw1', EUNE: 'eun1', LAN: 'la1', LAS: 'la2', LA1: 'la1', LA2: 'la2', OCE: 'oc1', OC1: 'oc1', KR: 'kr', JP: 'jp1', TR: 'tr1', RU: 'ru' }
+async function serverStatus(region) {
+  const id = PLATFORM[String(region || 'BR').toUpperCase()]
+  if (!id) return []
+  const s = await web(`${STATUS}/${id}.json`)
+  const text = l => { const t = (l || []).find(x => /^pt/i.test(x.locale)) || (l || []).find(x => /^en/i.test(x.locale)) || (l || [])[0]; return t ? plain(t.content) : '' }
+  return [...(s.incidents || []).map(x => [x, 'Problema']), ...(s.maintenances || []).map(x => [x, x.maintenance_status === 'scheduled' ? 'Manutenção marcada' : 'Manutenção'])]
+    .map(([x, kind]) => ({ kind, title: text(x.titles), more: text(((x.updates || [])[0] || {}).translations) })).filter(x => x.title)
 }
 
 class Stats {
@@ -154,7 +191,8 @@ class Stats {
   prune() {
     try { for (const f of fs.readdirSync(this.dir)) { const p = path.join(this.dir, f); if (Date.now() - fs.statSync(p).mtimeMs > 45 * 864e5) fs.rmSync(p) } } catch { /* pasta ainda não existe */ }
   }
-  async list(mode, tier) { return (await this.get(`/api/global/champions/${mode}?tier=${mode === 'ranked' ? tier : 'all'}`)).v.data }
+  async list(mode, tier, region = 'global', version = '') { return (await this.get(`/api/${region}/champions/${mode}?tier=${mode === 'ranked' ? tier : 'all'}${version ? `&version=${encodeURIComponent(version)}` : ''}`)).v.data }
+  second(id, pos) { return Q.fetchBuild(web, STATS2, id, pos) }
   async counters(id, pos, tier) { return (await this.get(`/api/global/champions/ranked/${id}/${pos}/counters?tier=${tier}`)).v.data }
   async synergies(id, pos, other, tier) { return (await this.get(`/api/global/champions/ranked/${id}/${pos}/synergies/${other}?tier=${tier}`)).v.data }
   async versions() { return (await this.get('/api/global/champions/ranked/versions')).v.data }
@@ -169,4 +207,4 @@ class Stats {
   }
 }
 
-module.exports = { Client, Catalog, Stats, live }
+module.exports = { Client, Catalog, Stats, live, serverStatus }

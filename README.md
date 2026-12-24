@@ -1,5 +1,5 @@
 # Nexo
-Assistente de League of Legends para Windows: build na seleção de campeão, envio de runas, itens e feitiços, painel sobre o jogo, melhores campeões e perfil.
+Assistente de League of Legends para Windows: build na seleção de campeão, envio de runas, itens e feitiços, painel sobre o jogo, melhores campeões, análise da partida, progresso, resumo do patch e área de treino.
 
 - `npm install` e `npm start`: abrir em desenvolvimento
 - `npm test`: testes da lógica
