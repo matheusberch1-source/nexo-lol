@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, globalShortcut, screen, dialog, Tray, Menu, nativeImage, shell, clipboard, ClipboardItem, Notification } = require('electron')
+const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const L = require('./logic')
@@ -51,7 +52,7 @@ const store = name => ({
   get() { if (!this.data) { try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.data = {} } } return this.data },
   save() { fs.writeFileSync(this.file, JSON.stringify(this.data)) }
 })
-let mine, history, elo, bought, notes, trails, last, reports, shelves
+let mine, history, elo, bought, notes, trails, last, reports, shelves, account
 const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], notes: {}, matchups: [], foes: null, face: null, version: global.nexo.version, update: null }
 
 const send = () => {
@@ -121,6 +122,7 @@ async function follow(championId, position, mode, locked) {
 
 let mastery = { at: 0, list: [] }
 async function loadMastery() {
+  if (!state.connected) return (account.get().me || {}).mastery || []
   if (Date.now() - mastery.at < 600e3) return mastery.list
   const r = await client.get('/lol-champion-mastery/v1/local-player/champion-mastery')
   mastery = { at: Date.now(), list: Array.isArray(r) ? r : r.masteries || [] }
@@ -321,6 +323,8 @@ async function tick() {
     if (state.found && settings.foundAlert) { popUp(); if (win && !win.isDestroyed()) win.flashFrame(true) } else if (win && !win.isDestroyed()) win.flashFrame(false)
     if (phase === 'ChampSelect') ownSpells = false
   }
+  if (!state.connected) syncAt = 0
+  else if (['None', 'Lobby', 'Matchmaking', 'EndOfGame'].includes(phase)) syncAccount().catch(() => {})
   if (state.connected && ['None', 'Lobby', 'Matchmaking', 'EndOfGame'].includes(phase)) checkWish().catch(() => {})
   if (phase === 'InProgress' && !game.id) game.id = ((await client.get('/lol-gameflow/v1/session').catch(() => ({}))).gameData || {}).gameId || null
   if (game.id && ['WaitingForStats', 'PreEndOfGame', 'EndOfGame', 'Lobby', 'None', 'Matchmaking'].includes(phase)) { const id = game.id; game.id = null; matchEnded(id).catch(() => {}) }
@@ -389,13 +393,42 @@ async function prices() {
   shop = { at: Date.now(), list: L.skinPrices(l) }
   return shop.list
 }
+// Conta conectada: o LoL informa uma vez e o Nexo guarda no PC, para funcionar com o jogo fechado.
+const showAccount = () => { const a = account.get().me; state.account = a ? { name: a.name, tag: a.tag, level: a.level, at: a.at, owned: a.owned } : null }
+let syncing = null, syncAt = 0
+function syncAccount(force) {
+  if (syncing) return syncing
+  if (!state.connected || (!force && Date.now() < syncAt)) return Promise.resolve()
+  syncAt = Date.now() + 10 * 60e3
+  syncing = (async () => {
+    const me = await client.get('/lol-summoner/v1/current-summoner'), id = me.puuid || String(me.summonerId), old = account.get().me, same = old && old.id === id
+    if (!same) { mastery.at = 0; shop = null }
+    const [all, bag, p, m] = await Promise.all([client.get(`/lol-champions/v1/inventories/${Number(me.summonerId)}/skins-minimal`, 20000).catch(() => null), client.get('/lol-inventory/v2/inventory/CHAMPION_SKIN', 20000).catch(() => null), prices(), loadMastery().catch(() => [])])
+    const skins = L.skinList(all, bag, same ? old.skins : null)
+    // Logo depois de abrir, o LoL ainda está carregando a coleção: tenta de novo em instantes.
+    if (!skins) throw new Error('O LoL ainda está carregando sua coleção. Tente em alguns segundos.')
+    account.get().me = { id, name: me.gameName || me.displayName, tag: me.tagLine, level: me.summonerLevel, at: Date.now(), owned: skins.filter(s => !s.isBase && s.ownership.owned).length, skins, prices: p || (same && old.prices) || null, mastery: m.length || !same ? m : old.mastery }
+    account.save(); showAccount(); state.linking = false; send()
+    if (!same || !last.get().profile) await calls.profile().catch(() => {})
+  })().catch(e => { syncAt = Date.now() + 10e3; throw e }).finally(() => { syncing = null })
+  return syncing
+}
 async function readShelf() {
-  if (!state.connected) { const old = shelves.get().last; return old ? { ...old, sales: [], old: true, wish: (old.wish || []).filter(s => settings.wish.includes(s.id)).map(s => ({ ...s, price: undefined })) } : null }
-  const me = await client.get('/lol-summoner/v1/current-summoner')
-  const [list, p, m] = await Promise.all([client.get(`/lol-champions/v1/inventories/${Number(me.summonerId)}/skins-minimal`, 20000), prices(), loadMastery().catch(() => [])])
-  const out = L.collection(list, p, m, settings.wish)
-  shelves.get().last = { ...out, at: Date.now() }; shelves.save()
-  return out
+  if (state.connected) await syncAccount().catch(() => {})
+  const a = account.get().me
+  return a ? { ...L.collection(a.skins, L.savedPrices(a.prices, a.at, Date.now()), a.mastery, settings.wish), at: a.at, old: !state.connected } : null
+}
+// Abre o LoL pelo programa da Riot, como o atalho da área de trabalho. A senha só é digitada lá.
+function openRiot() {
+  const found = [process.env.NEXO_RIOT_CLIENT]
+  try { const r = JSON.parse(fs.readFileSync(path.join(process.env.ProgramData || 'C:\\ProgramData', 'Riot Games', 'RiotClientInstalls.json'), 'utf8')); found.push(r.rc_live, r.rc_default) } catch { /* fora do lugar comum */ }
+  for (const d of 'CDEFG') found.push(`${d}:\\Riot Games\\Riot Client\\RiotClientServices.exe`)
+  const exe = found.find(f => typeof f === 'string' && /RiotClientServices\.exe$/i.test(f) && fs.existsSync(f))
+  if (!exe) throw new Error('Não achei o programa da Riot neste PC. Abra o LoL você mesmo que o Nexo conecta sozinho.')
+  return new Promise((ok, no) => {
+    const p = spawn(path.normalize(exe), ['--launch-product=league_of_legends', '--launch-patchline=live'], { detached: true, stdio: 'ignore' })
+    p.once('error', () => no(new Error('O Windows não deixou abrir o LoL. Abra você mesmo que o Nexo conecta sozinho.'))); p.once('spawn', () => { p.unref(); ok() })
+  })
 }
 // Skin da sua lista que entrou em promoção: avisa uma vez por promoção.
 let wishAt = 0
@@ -673,8 +706,14 @@ const calls = {
   shelf: readShelf,
   async mastery() { return L.nearMastery(await loadMastery()) },
   async skins(id) {
-    const me = await client.get('/lol-summoner/v1/current-summoner'), [l, p] = await Promise.all([client.get(`/lol-champions/v1/inventories/${Number(me.summonerId)}/champions/${Number(id)}/skins`), prices()])
-    return L.skinShelf(Number(id), l, p)
+    if (state.connected) await syncAccount().catch(() => {})
+    const a = account.get().me
+    if (!a) throw new Error('Conecte sua conta.')
+    return { list: L.skinShelf(Number(id), a.skins, L.savedPrices(a.prices, a.at, Date.now())), store: !!a.prices }
+  },
+  async link() {
+    if (state.connected) return syncAccount(true)
+    await openRiot(); state.linking = true; send()
   },
   // Vitória e nível de cada campeão na rota principal, para mostrar ao passar o mouse.
   async numbers() {
@@ -742,7 +781,10 @@ app.whenReady().then(async () => {
   mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras'); notes = store('notas'); trails = store('trilhas'); last = store('perfil'); reports = store('relatos')
   state.notes = notes.get(); listMatchups()
   { const p = last.get().profile; if (p) recent = p.matches || [] }
-  shelves = store('colecao'); if (process.platform === 'win32') app.setAppUserModelId('app.nexo.lol')
+  shelves = store('colecao'); account = store('conta')
+  // Quem já abriu a Coleção na versão anterior começa com a conta conectada.
+  { const o = shelves.get().last, p = last.get().profile; if (!account.get().me && o && o.owned && p) { account.get().me = { id: null, name: p.name, tag: p.tag, level: p.level, at: o.at, owned: o.owned.length, skins: o.owned.map(s => ({ id: s.id, championId: s.championId, name: s.name, ownership: { owned: true } })), prices: null, mastery: [] }; account.save() } }
+  showAccount(); if (process.platform === 'win32') app.setAppUserModelId('app.nexo.lol')
   createWindows(); wantAside(); freshIcon()
   registerKeys()
   const auto = () => findUpdate().catch(() => {})

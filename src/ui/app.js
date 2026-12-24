@@ -46,7 +46,7 @@ const views = {
     }
     const last = S.finished ? `<button class="plain" data-match="${S.finished}">Ver o resumo da última partida</button>` : ''
     if (S.connected) return homeView(S.phase === 'Matchmaking' ? 'Na fila' : 'Pronto para jogar', 'Na seleção de campeão, a build aparece aqui sozinha.', last)
-    return homeView('Abra o LoL', 'O Nexo se conecta sozinho. Se o jogo já está aberto e nada mudou, mostre onde ele está instalado.', '<button class="plain" data-folder>Escolher pasta do LoL</button>')
+    return S.account ? homeView(`Olá, ${esc(S.account.name)}`, 'Sua conta está conectada. O LoL está fechado, e na seleção de campeão a build aparece aqui sozinha.', `<button class="plain" data-link>Abrir o LoL</button> ${last}`) : homeView('Bem-vindo ao Nexo', 'Builds, dicas na partida e a sua coleção num lugar só.')
   },
   champs() {
     if (ui.champ) {
@@ -65,10 +65,10 @@ const views = {
   },
   profile() {
     const p = ui.profile
-    if (!S.connected) return empty('Abra o LoL', 'Seu elo e suas partidas vêm do cliente do jogo.')
+    if (!S.connected && !S.account) return `<div class="head"><h1 class="grow">Perfil</h1></div>${linkCard('Conecte sua conta para ver seu elo e suas partidas.')}`
     if (ui.perr) return empty('Não consegui abrir seu perfil', esc(ui.perr), '<button class="plain" data-pagain>Tentar de novo</button>')
     if (!p) return skel(5)
-    return `<div class="pchead">${playerCard(p)}<div class="row"><button class="plain" data-pagain>${ic('refresh-cw', 's')}Atualizar</button><button class="plain" data-share>${ic('download', 's')}Copiar cartão</button></div></div>
+    return `<div class="pchead">${playerCard(p)}<div class="row">${S.connected ? `<button class="plain" data-pagain>${ic('refresh-cw', 's')}Atualizar</button>` : `<span class="dim">Guardado ${when(S.account.at)}</span>`}<button class="plain" data-share>${ic('download', 's')}Copiar cartão</button></div></div>
     ${p.tips.length ? `<section class="gap"><h2>Suas últimas partidas em números</h2>${p.tips.map(t => `<div class="row"><b class="label ${t.ok ? 'good' : 'warn'}">${t.title}</b>${t.text}</div>`).join('')}</section>` : ''}
     ${progressView(p)}${p.historyError ? '<p class="warn">O LoL não entregou o histórico agora. Abaixo está o que o Nexo já guardou.</p>' : ''}<h2 class="part">Partidas</h2>${p.total ? `<p class="dim">${p.total} guardadas no seu PC. ${p.total > 40 ? 'Abaixo, as 40 últimas.' : ''}</p>` : ''}<div class="mcs">${p.matches.map(matchCard).join('')}</div>`
   },
@@ -103,8 +103,8 @@ function draw() {
   if (!S) return
   look(); backdrop()
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.tab === (tab === 'match' ? 'profile' : tab); b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false') })
-  $('#status').className = 'status' + (S.connected || S.live ? ' ok' : '')
-  $('#status').textContent = S.live ? 'Em partida' : S.connected ? 'LoL conectado' : 'LoL fechado'
+  $('#status').className = 'status' + (S.connected || S.live || S.account ? ' ok' : '')
+  $('#status').textContent = (S.account ? `${S.account.name} #${S.account.tag} · ` : S.connected ? '' : 'Entrar · ') + (S.live ? 'Em partida' : S.connected ? 'LoL conectado' : 'LoL fechado')
   const up = S.update ? `<b>Versão ${esc(S.update.version)} disponível</b><ul>${S.update.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><button data-update>Atualizar</button>` : ''
   if ($('#update').innerHTML !== up) $('#update').innerHTML = up
   $('#update').hidden = !up
@@ -135,7 +135,7 @@ async function loadTiers() {
 }
 async function loadProfile() {
   ui.profile = null; ui.perr = null; draw()
-  try { ui.profile = home.data = await call('profile') } catch (e) { ui.perr = e.message }
+  try { ui.profile = home.data = await call(S.connected ? 'profile' : 'home'); if (!ui.profile) ui.perr = 'Abra o LoL uma vez para guardar suas partidas.' } catch (e) { ui.perr = e.message }
   draw()
 }
 function go(t) {
@@ -145,7 +145,7 @@ function go(t) {
   if (t === 'now' && S.connected) refreshHome()
   draw(); main.scrollTop = 0
   if (t === 'tiers') loadTiers()
-  if (t === 'profile' && S.connected) loadProfile()
+  if (t === 'profile' && (S.connected || S.account)) loadProfile()
   if (t === 'patch' && !more.patch) loadPatch()
 }
 document.addEventListener('click', async e => {

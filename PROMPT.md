@@ -19,6 +19,7 @@
 - **Feitos na 3.0.0 (lista de 70 ideias):** 1, 2, 7, 8, 11 a 38, 41, 44, 48, 51 a 57, 59 a 64, 67 e 68. Padrões escolhidos: logo N dobrado, estilo Cartões, painel sempre na tela, dicas junto do painel. Objetivos usam só eventos já anunciados pelo jogo; bônus só do próprio time; itens e jogadas sempre em opções.
 - **Feitos na 3.1.0 (pedido direto):** painel deitado no canto de cima à esquerda, skins que o jogador tem coloridas e as outras em cinza com cadeado e preço, escolha de campeão pelo Nexo.
 - **Feitos na 3.2.0 (lista de 20 ideias):** 1 a 6, 8, 9, 10, 12 e 13, e o farm num quadro próprio logo abaixo do farm do LoL. Banir, trocar skin, feitiços e banco do ARAM só com o clique do jogador; banir sempre pede confirmação. O aviso de partida encontrada não aceita a fila.
+- **Feitos na 3.3.0 (pedido direto):** conta conectada e guardada no PC: skins, preços, maestrias, elo e partidas aparecem com o LoL fechado. O login acontece no programa da Riot; o Nexo nunca pede nem guarda senha, porque o login oficial da Riot só é liberado a apps aprovados.
 
 ## Regras que não se negociam
 - Só fontes oficiais do jogo no próprio PC (cliente do LoL e dados ao vivo). Nunca ler memória, injetar código, simular teclado ou mouse.

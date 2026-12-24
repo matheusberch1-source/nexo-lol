@@ -73,3 +73,13 @@ test('maestria: mais perto primeiro, com pontos e marcas que faltam', () => {
   const m = L.nearMastery([{ championId: 1, championLevel: 5, championPointsSinceLastLevel: 100, championPointsUntilNextLevel: 900 }, { championId: 2, championLevel: 9, championPointsSinceLastLevel: 11500, championPointsUntilNextLevel: -500, markRequiredForNextLevel: 2, tokensEarned: 1 }, { championId: 3 }])
   assert.deepEqual(m.map(x => [x.championId, x.left, x.marks, x.done]), [[2, 0, 1, 1], [1, 900, 0, .1]]); assert.deepEqual(L.nearMastery(null), [])
 })
+
+test('conta: junta inventário e não troca uma coleção boa por uma vazia', () => {
+  const all = [{ id: 103000, championId: 103, name: 'Ahri', isBase: true, ownership: { owned: true } }, { id: 103001, championId: 103, name: 'A' }, { id: 103002, championId: 103, name: 'B' }], own = l => l.filter(s => s.ownership.owned).map(s => s.id)
+  const good = L.skinList(all, [{ itemId: 103002, owned: true }, { itemId: 103001, f2p: true }], null); assert.deepEqual(own(good), [103000, 103002])
+  assert.equal(L.skinList(all, null, good), null); assert.equal(L.skinList([], [], null), null); assert.deepEqual(own(L.skinList(all, null, null)), [103000])
+})
+test('preços guardados: promoção vencida volta ao preço cheio', () => {
+  const at = Date.parse('2026-01-01'), p = { 1: { rp: 5, was: 9, until: '2026-01-10' }, 2: { rp: 5, was: 9, until: null }, 3: null, 4: { rp: 7, was: null } }
+  assert.deepEqual(L.savedPrices(p, at, at + 36e5), p); assert.deepEqual(L.savedPrices(p, at, at + 20 * 864e5), { 1: { rp: 9, was: null }, 2: { rp: 9, was: null }, 3: null, 4: { rp: 7, was: null } }); assert.equal(L.savedPrices(null, 0, 0), null)
+})

@@ -23,6 +23,7 @@ exports.start = async function (dir) {
     if (u.includes('/bench/swap/')) { const id = Number(u.split('/').pop()), p = w.session.myTeam[0], l = w.session.benchChampions; l.splice(l.findIndex(x => x.championId === id), 1, { championId: p.championId }); p.championId = id; return reply(res, undefined, 204) }
     if (u.endsWith('skin-carousel-skins')) return reply(res, [0, 1, 2, 3].map(n => ({ championId: w.session.myTeam[0].championId, id: w.session.myTeam[0].championId * 1000 + n, name: 'Visual ' + n, isBase: !n, unlocked: n < 3, childSkins: [] })))
     if (u.endsWith('bannable-champion-ids')) return reply(res, ids.filter(i => i !== 51))
+    if (u === '/lol-inventory/v2/inventory/CHAMPION_SKIN') return reply(res, ids.map(c => ({ itemId: c * 1000 + 1, owned: true })))
     if (u.endsWith('/inventories/5/skins-minimal')) return reply(res, ids.flatMap(c => [0, 1, 2, 3].map(n => ({ championId: c, id: c * 1000 + n, name: (names[c][1]) + ' visual ' + n, isBase: !n, ownership: { owned: n < 2 } }))))
     if (u.endsWith('pickable-champion-ids')) return reply(res, ids.filter(i => i !== 11))
     if (/\/inventories\/5\/champions\/103\/skins$/.test(u)) return reply(res, Array.from({ length: 90 }, (_, n) => ({ championId: 103, id: 103000 + n, ownership: { owned: n < 2 || n === 5 } })))

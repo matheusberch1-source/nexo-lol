@@ -130,3 +130,5 @@ ol.order { list-style:none; margin:10px 0 0; padding:0 } .order li { display:fle
 .found-it { border-color:var(--accent); font-size:18px } .found-it b { color:var(--accent) } .found-it .ic { vertical-align:-4px; margin-right:8px } .sale { border-color:var(--accent) } .sale .plain { margin-left:8px }
 #pop .toprow { margin-top:4px; min-height:64px } #pop .pgrid { margin:12px 0; max-height:44vh }
 @media (max-width:1100px) { .gear.two { grid-template-columns:1fr } }
+.status { background:none; border:1px solid transparent; border-radius:8px; padding:6px 10px; cursor:pointer; -webkit-app-region:no-drag } .status:hover { border-color:var(--line); color:var(--text) }
+.link { display:flex; gap:18px; border-color:var(--accent) } .link > div:first-child .ic { width:40px; height:40px; color:var(--accent) } #pop .link { border:0; padding:0; background:none } .link .row { flex-wrap:wrap }

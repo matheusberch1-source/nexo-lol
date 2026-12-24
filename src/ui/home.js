@@ -14,9 +14,10 @@ function playerCard(p) {
 const shelf = {}
 function loadShelf(id) {
   const k = shelf[id]
-  if (!S.connected || (k && (k.busy || Date.now() - k.at < 12e4))) return
-  shelf[id] = { ...k, busy: true, at: Date.now() }
-  call('skins', id).then(l => { shelf[id] = { at: Date.now(), list: l } }).catch(() => { shelf[id] = { ...k, at: Date.now(), error: true } }).then(draw)
+  const v = S.account && S.account.at
+  if (!v || (k && (k.busy || (k.v === v && (!k.error || Date.now() - k.at < 15e3))))) return
+  shelf[id] = { ...k, busy: true, v }
+  call('skins', id).then(l => { shelf[id] = { v, at: Date.now(), ...l } }).catch(() => { shelf[id] = { ...k, v, at: Date.now(), error: true } }).then(draw)
 }
 function skinsPage(id) {
   const d = more.info[id]
@@ -24,10 +25,10 @@ function skinsPage(id) {
   if (d.error) return empty('Não consegui abrir as skins', 'Confira a internet e abra de novo.')
   if (!d.skins) return skel(4)
   loadShelf(id)
-  const now = S.settings.skins[id] || 0, own = shelf[id] && shelf[id].list, of = k => own && k.num ? own[k.num] || { owned: false, price: null } : null
+  const now = S.settings.skins[id] || 0, own = shelf[id] && shelf[id].list, of = k => own && k.num ? own[k.num] || { owned: false, price: shelf[id].store ? null : undefined } : null
   const mine = own ? d.skins.filter(k => k.num && of(k).owned).length : 0
-  const note = own ? `Você tem ${mine} de ${d.skins.length - 1}. As outras aparecem em cinza, com o preço da loja.` : !S.connected ? 'Abra o LoL para ver quais são suas e o preço das outras.' : shelf[id] && shelf[id].error ? 'O LoL não informou suas skins agora.' : 'Conferindo suas skins no LoL…'
-  return `<section><h2>Skins de ${esc(nameOf(id))}</h2><p>${note}</p><p class="dim">Clique em uma para usar no fundo, no cartão e no perfil. Muda só o Nexo, não o jogo.</p><div class="skins">${d.skins.map(k => { const o = of(k), no = o && !o.owned; return `<div><button class="${k.num === now ? 'on' : ''} ${no ? 'no' : ''}" data-skin="${k.num}" aria-pressed="${k.num === now}"><img src="${esc(cardOf(id, k.num))}" loading="lazy" alt="">${no ? `<i>${ic('lock')}</i>` : ''}<span>${esc(k.name)}${no ? `<small class="num">${priceTag(o.price)}</small>` : ''}</span></button>${no ? heart(id * 1000 + k.num, k.name) : ''}</div>` }).join('')}</div></section>`
+  const note = own ? `Você tem ${mine} de ${d.skins.length - 1}. As outras aparecem em cinza, com o preço da loja.` : !S.account ? '' : shelf[id] && shelf[id].error ? 'O LoL não informou suas skins agora.' : 'Conferindo suas skins no LoL…'
+  return `${own ? '' : linkCard('Conecte sua conta para ver quais skins são suas. As que você não tem ficam em cinza, com cadeado e preço.')}<section><h2>Skins de ${esc(nameOf(id))}</h2><p>${note}</p><p class="dim">Clique em uma para usar no fundo, no cartão e no perfil. Muda só o Nexo, não o jogo.</p><div class="skins">${d.skins.map(k => { const o = of(k), no = o && !o.owned; return `<div><button class="${k.num === now ? 'on' : ''} ${no ? 'no' : ''}" data-skin="${k.num}" aria-pressed="${k.num === now}"><img src="${esc(cardOf(id, k.num))}" loading="lazy" alt="">${no ? `<i>${ic('lock')}</i>` : ''}<span>${esc(k.name)}${no ? `<small class="num">${priceTag(o.price)}</small>` : ''}</span></button>${no ? heart(id * 1000 + k.num, k.name) : ''}</div>` }).join('')}</div></section>`
 }
 const challengeView = c => c ? `<section class="chal wide"><h2>${ic('target')}Desafio da próxima partida</h2><p><b>${esc(c.text)}</b></p>${c.last ? `<p class="${c.last.done ? 'good' : 'dim'}">${ic(c.last.done ? 'circle-check' : 'circle', 's')}Na última: ${esc(c.last.text.toLowerCase())}. ${c.last.done ? 'Cumprido.' : 'Não deu desta vez.'}</p>` : ''}</section>` : ''
 function patternsView(x) {
@@ -43,6 +44,7 @@ const rankCard = p => `<div class="rank">${emblem(p.rank)}<div><b class="big">${
 function homeView(title, text, extra = '') {
   if (!home.asked && C) { home.asked = true; call('home').then(p => { if (p && !home.data) { home.data = p; draw() } }).catch(() => {}); if (S.connected) refreshHome() }
   const p = home.data, top = `<div class="hero"><div class="who"><div>${p ? `<p class="dim">${esc(p.name)} #${esc(p.tag)}</p>` : ''}<h1>${title}</h1><p class="sub">${text}</p>${extra}</div></div>${p ? rankCard(p) : ''}</div>`
+  if (!S.account && !S.connected) return top + linkCard('Seu elo, suas partidas e suas skins ficam guardados e aparecem mesmo com o LoL fechado.')
   if (!p) return top + (S.connected ? skel(3) : '')
   const g = p.progress, won = p.badges ? p.badges.filter(b => b.done).length : 0, near = p.badges ? [...p.badges.filter(b => b.done).slice(0, 2), ...p.badges.filter(b => !b.done).slice(0, 2)] : []
   return top + `<div class="home"><div class="stack"><div><h2>Últimas partidas</h2><div class="mcs">${p.matches.slice(0, 6).map(matchCard).join('') || '<p class="dim">Suas partidas aparecem aqui.</p>'}</div></div></div>

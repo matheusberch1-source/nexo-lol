@@ -65,6 +65,19 @@ function collection(list, prices, mastery, wish) {
   const all = (list || []).filter(s => s && s.id && !s.isBase && s.id % 1000).map(s => ({ id: s.id, championId: s.championId, name: s.name, owned: !!(s.ownership && s.ownership.owned), price: prices ? prices[s.id] || null : undefined }))
   return { owned: all.filter(s => s.owned).sort(by), sales: all.filter(s => !s.owned && s.price && s.price.was).sort(by), wish: all.filter(s => (wish || []).includes(s.id)), total: all.length, store: !!prices }
 }
+// Junta as duas listas do LoL: todas as skins e o que consta no inventário. null: o LoL ainda não carregou.
+function skinList(all, bag, before) {
+  const list = (Array.isArray(all) ? all : []).filter(s => s && s.id && s.championId)
+  if (!list.length) return null
+  const mine = new Set((Array.isArray(bag) ? bag : []).filter(i => i && i.owned !== false && !i.f2p && !i.rental).map(i => i.itemId))
+  const out = list.map(s => ({ id: s.id, championId: s.championId, name: s.name, isBase: !!s.isBase, ownership: { owned: !!(s.ownership && s.ownership.owned) || mine.has(s.id) } })), had = l => l.some(s => !s.isBase && s.ownership.owned)
+  return before && had(before) && !had(out) ? null : out
+}
+// Preços guardados: promoção que já acabou volta ao preço cheio.
+function savedPrices(prices, at, now) {
+  if (!prices) return null
+  return Object.fromEntries(Object.entries(prices).map(([id, p]) => { const end = p && Date.parse(p.until); return [id, p && p.was && (Number.isFinite(end) ? end < now : now - at > 864e5) ? { rp: p.was, was: null } : p] }))
+}
 // Campeões mais perto do próximo nível de maestria.
 function nearMastery(list) {
   return (list || []).filter(m => m && m.championId && m.championLevel && Number.isFinite(m.championPointsUntilNextLevel)).map(m => {
@@ -207,4 +220,4 @@ function coach(matches, csGoal) {
   return tips
 }
 
-module.exports = { pickAction, banAction, gearOf, wardrobe, collection, nearMastery, skinPrices, skinShelf, TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach, goalAt }
+module.exports = { pickAction, banAction, gearOf, wardrobe, collection, skinList, savedPrices, nearMastery, skinPrices, skinShelf, TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach, goalAt }

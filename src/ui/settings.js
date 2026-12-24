@@ -79,6 +79,7 @@ function configView() {
   ${chk('startup', 'Abrir junto com o Windows', 'Abre escondido, perto do relógio.')}
   ${chk('light', 'Modo leve', 'Consulta o jogo menos vezes e desliga arte e animações.')}
   ${chk('playerRanks', 'Elo dos jogadores da partida', 'Mostra o elo depois que a partida começa. As regras da Riot para apps são restritas nesse ponto, por isso vem desligado. Quem está oculto continua oculto.')}
+  <div class="set"><b>Sua conta</b><button class="plain" data-account>${S.account ? 'Ver conta' : 'Conectar'}</button><small>${S.account ? `${esc(S.account.name)} #${esc(S.account.tag)}, conectada` : 'Entre uma vez e ela fica guardada neste PC.'}</small></div>
   <div class="set"><b>Pasta do LoL</b><button class="plain" data-folder>Escolher</button><small>${esc(s.folder || 'Encontrada automaticamente')}</small></div>
 `],
     about: ['Sobre', 'info', () => `  <div class="set"><b>Versão ${esc(S.version)}</b><button class="plain" data-find>Procurar atualização</button><small>O Nexo também procura sozinho.</small></div>
