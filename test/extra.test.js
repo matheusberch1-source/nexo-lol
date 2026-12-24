@@ -2,7 +2,7 @@ const test = require('node:test'), assert = require('node:assert/strict')
 const E = require('../src/main/extra'), L = require('../src/main/logic')
 const m = (id, win, o = {}) => ({ id, win, championId: 1, k: 3, d: 6, a: 4, csMin: 5, min: 30, vision: 10, ...o })
 test('lembretes seguem só o relógio e podem ser desligados', () => {
-  assert.equal(E.reminder(300, 'off'), null); assert.match(E.reminder(301, 'calm'), /mapa/); assert.match(E.reminder(420, 'calm'), /sentinela/); assert.equal(E.reminder(320, 'calm'), null); assert.equal(E.reminder(3, 'normal'), null)
+  assert.equal(E.reminder(300, 'off'), null); assert.match(E.reminder(181, 'calm'), /mapa/); assert.match(E.reminder(240, 'calm'), /sentinela/); assert.equal(E.reminder(300, 'calm'), null); assert.equal(E.reminder(3, 'normal'), null)
 })
 test('time inimigo: dano e pontos fracos, só com 3 ou mais', () => {
   const c = { 1: { magic: 1, attack: 9, tags: ['Assassin'] }, 2: { magic: 1, attack: 9, tags: ['Marksman'] }, 3: { magic: 9, attack: 1, tags: ['Mage'] }, 4: { magic: 2, attack: 8, tags: ['Assassin'] } }

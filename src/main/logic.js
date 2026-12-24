@@ -160,4 +160,4 @@ function coach(matches, csGoal) {
   return tips
 }
 
-module.exports = { TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach }
+module.exports = { TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach, goalAt }

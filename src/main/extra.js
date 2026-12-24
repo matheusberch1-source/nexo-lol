@@ -1,8 +1,8 @@
 // Conquistas, rivais, trilha, resumo do time inimigo, lembretes e cor do campeão. Só regras puras.
-const REMIND = { calm: [300, 420], normal: [180, 300] }
+const REMIND = { calm: [180, 240], normal: [120, 180] }
 // Lembretes de hábito pelo relógio da partida. Não dizem nada sobre os inimigos.
 function reminder(time, mode) {
-  const r = REMIND[mode], on = every => time >= every && time % every < 8
+  const r = REMIND[mode], on = every => time >= every && time % every < 15
   if (!r) return null
   return on(r[1]) ? 'Falta sentinela? Compre na próxima volta' : on(r[0]) ? 'Dê uma olhada no mapa' : null
 }

@@ -7,6 +7,7 @@ const ICON = require('./icon')
 const G = require('./post')
 const X = require('./patch')
 const E = require('./extra')
+const K = require('./coach')
 const { Client, Catalog, Stats, live, serverStatus } = require('./sources')
 const U = require('../updater')
 
@@ -22,7 +23,7 @@ const SETTINGS = {
   scale: [1, range(0.7, 1.6)], opacity: [0.84, range(0.2, 1)], mini: [false, bool], showItems: [true, bool], showExtra: [true, bool], showSkills: [true, bool], showNumbers: [true, bool], hold: [false, bool],
   keyHide: ['Ctrl+Shift+X', isKey], keyCycle: ['Ctrl+Shift+C', isKey], keyHold: ['Ctrl+Shift+Z', isKey],
   theme: ['dark', oneOf('dark', 'light')], accent: ['verde', oneOf('verde', 'dourado', 'roxo', 'vermelho', 'azul')], font: [1, range(1, 1.5)], anim: [true, bool], art: [true, bool],
-  tray: [true, bool], startup: [false, bool], popup: [true, bool], recap: [true, bool], region: ['global', oneOf('global', 'br', 'na', 'euw', 'kr', 'lan', 'las', 'jp', 'vn')], light: [false, bool], remind: ['calm', oneOf('off', 'calm', 'normal')], remindSound: [false, bool], champTheme: [false, bool], welcomed: [false, bool]
+  tray: [true, bool], startup: [false, bool], popup: [true, bool], recap: [true, bool], region: ['global', oneOf('global', 'br', 'na', 'euw', 'kr', 'lan', 'las', 'jp', 'vn')], light: [false, bool], showTips: [true, bool], showStrong: [true, bool], remind: ['calm', oneOf('off', 'calm', 'normal')], remindSound: [false, bool], champTheme: [false, bool], welcomed: [false, bool]
 }
 const KEYS = ['keyHide', 'keyCycle', 'keyHold']
 const DEFAULTS = { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v[0]])), folder: '' }
@@ -231,6 +232,21 @@ async function advise(sel, mode) {
   } catch { /* sem estatísticas: fica só o que veio do LoL */ }
 }
 
+// Guarda quando a pontuação de visão do jogador subiu pela última vez.
+let sight = { score: -1, at: 0 }
+function coachNow(data, me, champ, mode) {
+  const time = data.gameData.gameTime, cat = catalog.data, s = me.scores, score = Math.floor(s.wardScore || 0)
+  if (score > sight.score || time < sight.at) sight = { score, at: time }
+  const line = mode === 'ranked' && !state.live.support ? K.farm(s.creepScore, time, settings) : null
+  const find = p => { const k = String(p.rawChampionName || '').split('_').pop().toLowerCase(); return Object.values(cat.champions).find(c => c.key.toLowerCase() === k || c.name === p.championName) }
+  const enemies = data.allPlayers.filter(p => p.team && me.team && p.team !== me.team).map(p => ({ champ: find(p), k: (p.scores || {}).kills || 0, d: (p.scores || {}).deaths || 0, a: (p.scores || {}).assists || 0 }))
+  Object.assign(state.live, {
+    farm: line, vision: mode === 'ranked' ? score : null,
+    tip: settings.showTips ? K.tip({ me, gold: data.activePlayer.currentGold || 0, time, mode, blind: time - sight.at, line }) : null,
+    strong: settings.showStrong && ['ranked', 'aram'].includes(mode) ? K.strong(enemies, champ, cat.items, (me.items || []).map(i => i.itemID)) : null
+  })
+}
+
 let selectMode = null, lastSelection = null
 async function loadPlayers() {
   const s = await client.get('/lol-gameflow/v1/session')
@@ -298,6 +314,7 @@ async function tick() {
     if (cat && me) {
       const other = data.allPlayers.filter(p => p.team && me.team && p.team !== me.team).map(p => { const k = String(p.rawChampionName || '').split('_').pop().toLowerCase(); return Object.values(cat.champions).find(c => c.key.toLowerCase() === k || c.name === p.championName) }).filter(Boolean).map(c => c.id)
       if (other.length) state.foes = E.foes(other, cat.champions)
+      if (state.live) coachNow(data, me, champ, mode)
     }
     if (!settings.playerRanks) state.players = null
     else if (!state.players && phase === 'InProgress') { try { state.players = await loadPlayers() } catch { /* tenta de novo depois */ } }
@@ -341,7 +358,7 @@ function createWindows() {
   win.on('close', e => { if (tray && settings.tray && !quitting) { e.preventDefault(); win.hide() } })
   win.on('closed', () => app.quit())
   // Sessão separada: o tamanho do texto da janela não pode mudar o do painel.
-  overlay = new BrowserWindow({ width: 270, height: 440, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
+  overlay = new BrowserWindow({ width: 290, height: 660, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
   overlay.setIgnoreMouseEvents(true)
   overlay.setAlwaysOnTop(true, 'screen-saver')
   overlay.loadFile(path.join(__dirname, '../ui/overlay.html'))
@@ -362,9 +379,9 @@ function placeOverlay() {
   if (!show) { if (overlay.isVisible()) overlay.hide(); return }
   if (!state.moving || !overlay.isVisible()) {
     const { bounds: b } = display()
-    const w = Math.round(270 * settings.scale), h = Math.round(440 * settings.scale)
+    const w = Math.round(290 * settings.scale), h = Math.min(b.height, Math.round(660 * settings.scale))
     const [x, y] = settings.spot || [settings.corner === 'left' ? 12 : b.width - w - 12, Math.round(b.height * 0.16)]
-    overlay.setBounds({ x: b.x + Math.max(0, Math.min(Math.round(x), b.width - w)), y: b.y + Math.max(0, Math.min(Math.round(y), b.height - 60)), width: w, height: h })
+    overlay.setBounds({ x: b.x + Math.max(0, Math.min(Math.round(x), b.width - w)), y: b.y + Math.max(0, Math.min(Math.round(y), settings.spot ? b.height - 60 : b.height - h)), width: w, height: h })
     overlay.webContents.setZoomFactor(settings.scale)
   }
   if (!overlay.isVisible()) overlay.showInactive()

@@ -19,12 +19,12 @@ function configView() {
   ${sel('scale', 'Tamanho do painel', 'Aumente se estiver difícil de ler.', [[0.8, 'Pequeno'], [1, 'Normal'], [1.2, 'Grande'], [1.5, 'Muito grande']])}
   ${sel('opacity', 'Fundo do painel', 'Quanto o jogo aparece por trás.', [[0.3, 'Bem transparente'], [0.6, 'Transparente'], [0.84, 'Normal'], [1, 'Sólido']])}
   ${chk('mini', 'Painel mini', 'Só uma faixa com KDA e farm.')}
-  ${s.mini ? '' : chk('showItems', 'Mostrar itens principais', 'As opções de build.') + chk('showExtra', 'Mostrar botas e final de jogo', 'Os itens que completam a build.') + chk('showSkills', 'Mostrar habilidades', 'A ordem para subir.') + chk('showNumbers', 'Mostrar KDA e farm', 'Seus números na partida.')}
+  ${s.mini ? '' : chk('showTips', 'Dicas durante a partida', 'Onda, visão, volta à base e o que dá para fazer. Trocam a cada 30 segundos.') + chk('showStrong', 'Inimigo forte e itens contra ele', 'Mostra quem está melhor no placar, com opções de item.') + chk('showItems', 'Mostrar itens principais', 'As opções de build.') + chk('showExtra', 'Mostrar botas e final de jogo', 'Os itens que completam a build.') + chk('showSkills', 'Mostrar habilidades', 'A ordem para subir.') + chk('showNumbers', 'Mostrar KDA e farm', 'Seus números na partida.')}
   ${chk('hold', 'Mostrar só com a tecla apertada', 'O painel some quando você solta a tecla.')}
   ${key(s.hold ? 'keyHold' : 'keyHide')}${key('keyCycle')}
   ${sel('csEarly', 'Meta de farm até 10 minutos', 'Por minuto.', goal)}${sel('csGoal', 'Meta de farm de 10 a 20 minutos', 'Por minuto. É também a meta usada no seu perfil.', goal)}${sel('csLate', 'Meta de farm depois de 20 minutos', 'Por minuto.', goal)}
 `],
-    remind: ['Lembretes', 'bell', () => `  ${sel('remind', 'Lembretes durante a partida', 'Avisam no painel para olhar o mapa e comprar sentinela. Seguem só o relógio.', [['off', 'Desligados'], ['calm', 'De vez em quando'], ['normal', 'Mais vezes']])}
+    remind: ['Lembretes', 'bell', () => `  ${sel('remind', 'Lembretes durante a partida', 'Aviso colorido no topo do painel para olhar o mapa e comprar sentinela. Seguem só o relógio.', [['off', 'Desligados'], ['calm', 'De vez em quando'], ['normal', 'Mais vezes']])}
   ${chk('remindSound', 'Som nos lembretes', 'Um toque curto e baixo.')}
 `],
     looks: ['Aparência', 'palette', () => `  ${sel('theme', 'Tema', 'Vale para a janela do app.', [['dark', 'Escuro'], ['light', 'Claro']])}

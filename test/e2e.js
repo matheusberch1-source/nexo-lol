@@ -67,7 +67,7 @@ const mock = require('./mock')
     assert.equal(w.pages.filter(p => p.name.startsWith('Nexo')).length, 1, 'reaproveita a própria página')
 
     w.phase = 'InProgress'
-    w.live = { gameData: { gameTime: 754, gameMode: 'CLASSIC' }, activePlayer: { riotId: 'Eu#BR1', level: 8, currentGold: 1310, abilities: { Q: { abilityLevel: 4 }, W: { abilityLevel: 1 }, E: { abilityLevel: 1 }, R: { abilityLevel: 1 } } }, allPlayers: [{ riotId: 'Eu#BR1', championName: 'Ahri', rawChampionName: 'game_character_displayname_Ahri', position: 'MIDDLE', level: 8, items: [{ itemID: 1036, count: 1 }], scores: { kills: 4, deaths: 1, assists: 3, creepScore: 82 }, team: 'ORDER' }, ...[['Ahri', 'Ahri'], ['Darius', 'Darius'], ['Lux', 'Lux']].map(([k, n], i) => ({ riotId: `Rival${i}#BR1`, championName: n, rawChampionName: 'game_character_displayname_' + k, team: 'CHAOS', items: [], scores: {} }))] }
+    w.live = { gameData: { gameTime: 754, gameMode: 'CLASSIC' }, activePlayer: { riotId: 'Eu#BR1', level: 8, currentGold: 1310, abilities: { Q: { abilityLevel: 4 }, W: { abilityLevel: 1 }, E: { abilityLevel: 1 }, R: { abilityLevel: 1 } } }, allPlayers: [{ riotId: 'Eu#BR1', championName: 'Ahri', rawChampionName: 'game_character_displayname_Ahri', position: 'MIDDLE', level: 8, items: [{ itemID: 1036, count: 1 }], scores: { kills: 4, deaths: 1, assists: 3, creepScore: 82, wardScore: 6 }, team: 'ORDER' }, ...[['Ahri', 'Ahri'], ['Darius', 'Darius'], ['Lux', 'Lux']].map(([k, n], i) => ({ riotId: `Rival${i}#BR1`, championName: n, rawChampionName: 'game_character_displayname_' + k, team: 'CHAOS', items: [], scores: k === 'Darius' ? { kills: 7, deaths: 1, assists: 2, creepScore: 90 } : {} }))] }
     await win.getByRole('button', { name: 'Início' }).click()
     await over.getByText('4/1/3').waitFor()
     assert.equal(await win.getByText('Time azul').count(), 0, 'elo dos jogadores vem desligado')
@@ -88,9 +88,9 @@ const mock = require('./mock')
     await win.getByRole('button', { name: 'Aparência' }).click(); await win.getByLabel('Tema').selectOption('light'); await shot(win, '7-claro'); await win.getByLabel('Tema').selectOption('dark'); await win.getByLabel('Cor do seu campeão').check(); await win.waitForTimeout(300); if (process.env.NEXO_REAL_DDRAGON) assert.equal(await win.evaluate(() => document.documentElement.dataset.own), 'on'); await shot(win, '7b-cor'); await win.getByLabel('Cor do seu campeão').uncheck()
     await win.getByRole('button', { name: 'Início' }).click()
     await win.getByRole('heading', { name: 'Time inimigo', exact: true }).waitFor(); await win.getByText('Cuidado com o encanto').waitFor()
-    await shot(win, '2-partida'); w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 841 } }; await over.getByText('Falta sentinela').waitFor(); await shot(over, '3-painel')
+    await shot(win, '2-partida'); w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 961 } }; await over.getByText('Falta sentinela').waitFor(); await over.getByText('Darius está forte').waitFor(); await over.getByText('faltam 30').waitFor(); await over.locator('.tip').waitFor(); assert.ok(await over.evaluate(() => document.getElementById('o').offsetHeight) <= 660); await shot(over, '3-painel')
 
-    w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 900 }, allPlayers: [{ ...w.live.allPlayers[0], items: [{ itemID: 1036, count: 1 }, { itemID: 3142, count: 1 }] }] }; await win.waitForTimeout(1500)
+    w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 990 }, allPlayers: [{ ...w.live.allPlayers[0], items: [{ itemID: 1036, count: 1 }, { itemID: 3142, count: 1 }] }] }; await win.waitForTimeout(1500)
     w.finished = true; w.live = null; w.phase = 'EndOfGame'; w.session = null
     await win.getByText('Nota da partida').waitFor(); await win.getByText('Vantagem de ouro do seu time').waitFor(); await win.getByRole('heading', { name: 'Onde você morreu' }).waitFor()
     await win.getByText('Você contra').waitFor(); assert.ok(await win.locator('.buys img').count() >= 2, 'linha do tempo das compras')
