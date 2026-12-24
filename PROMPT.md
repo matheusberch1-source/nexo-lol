@@ -44,3 +44,7 @@
 ## 3.4.0
 - Site em https://matheusberch1-source.github.io/nexo-lol/ (ramo `gh-pages`): baixar o app, campeões, melhores, itens, runas e patch. Botão Site no menu do app.
 - Revisão geral: a seleção não espera a internet, falha rápida do LoL não reinicia a build, arquivos gravados com segurança, janela que volta sozinha, catálogo que se renova, partidas já abertas disponíveis com o LoL fechado, erros em português e menu inteiro em janela pequena.
+
+## 3.4.1
+- O LoL informa o farm de 10 em 10 (RiotGames/developer-relations issue 416). `src/main/count.js` conta cada tropa pelo ouro e acerta a cada dezena.
+- Quadro do farm desce para não cobrir a linha de FPS.

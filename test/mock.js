@@ -43,7 +43,7 @@ exports.start = async function (dir) {
     if (q.method === 'PUT' || q.method === 'PATCH') return reply(res, undefined, 204)
     reply(res, { message: 'rota ' + u }, 404)
   })
-  const live = https.createServer(tls, (q, res) => w.live ? reply(res, w.live) : reply(res, {}, 404))
+  const live = https.createServer(tls, (q, res) => !w.live ? reply(res, {}, 404) : reply(res, q.url.endsWith('/activeplayer') ? w.live.activePlayer : q.url.endsWith('/gamestats') ? w.live.gameData : q.url.endsWith('/eventdata') ? w.live.events || { Events: [] } : w.live))
   // Com NEXO_REAL_DDRAGON, repassa os arquivos verdadeiros do Data Dragon.
   const cache = path.join(require('node:os').tmpdir(), 'nexo-ddragon')
   const passthrough = (u, res) => {

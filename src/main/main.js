@@ -9,7 +9,8 @@ const G = require('./post')
 const X = require('./patch')
 const E = require('./extra')
 const K = require('./coach')
-const { Client, Catalog, Stats, live, serverStatus } = require('./sources')
+const N = require('./count')
+const { Client, Catalog, Stats, live, liveGold, liveStats, liveEvents, serverStatus } = require('./sources')
 const U = require('../updater')
 
 const UPDATE_URL = (!app.isPackaged && process.env.NEXO_UPDATE) || 'https://raw.githubusercontent.com/matheusberch1-source/nexo-lol/main/update/nexo.json'
@@ -284,7 +285,7 @@ async function advise(sel, mode) {
 }
 
 // O que o Nexo acompanha durante a partida atual.
-const newRun = () => ({ time: 0, score: -1, sightAt: 0, points: [], cs10: null, key: '', keyAt: 0 })
+const newRun = () => ({ time: 0, score: -1, sightAt: 0, points: [], cs10: null, key: '', keyAt: 0, count: new N.Counter(), names: [], goals: null, jungle: false })
 let run = newRun()
 const details = new Map()
 function detail(c) {
@@ -295,18 +296,23 @@ function detail(c) {
 function coachNow(data, me, champ, mode) {
   const time = data.gameData.gameTime, cat = catalog.data, s = me.scores, score = Math.floor(s.wardScore || 0), lv = state.live, rift = mode === 'ranked'
   if (time < run.time - 5) run = newRun()
+  const role0 = L.toPosition(me.position)
+  // O farm oficial anda de 10 em 10; o contador completa o que falta.
+  const cs = role0 === 'support' || !rift ? s.creepScore || 0 : run.count.official(s.creepScore || 0)
+  run.names = [data.activePlayer.riotIdGameName, data.activePlayer.summonerName, data.activePlayer.riotId, me.riotIdGameName, me.summonerName, me.riotId].filter(Boolean)
   if (score > run.score) { run.score = score; run.sightAt = time }
   const role = L.toPosition(me.position) || (state.build && state.build.position), goals = K.goalsFor(champ ? champ.id : 0, recent, settings), prev = run.points[run.points.length - 1]
-  if (!prev || time - prev.t >= 15) run.points.push({ t: Math.round(time), cs: s.creepScore })
-  if (run.cs10 === null && run.time > 0 && run.time < 600 && time >= 600) run.cs10 = s.creepScore
+  if (!prev || time - prev.t >= 15) run.points.push({ t: Math.round(time), cs: cs })
+  if (run.cs10 === null && run.time > 0 && run.time < 600 && time >= 600) run.cs10 = cs
   run.time = time
   const find = p => { const k = String(p.rawChampionName || '').split('_').pop().toLowerCase(); return Object.values(cat.champions).find(c => c.key.toLowerCase() === k || c.name === p.championName) }
   const enemies = data.allPlayers.filter(p => p.team && me.team && p.team !== me.team).map(p => { const x = p.scores || {}; return { champ: find(p), position: p.position, k: x.kills || 0, d: x.deaths || 0, a: x.assists || 0, cs: x.creepScore || 0, items: p.items || [] } })
-  const line = rift && role !== 'support' ? K.farm(s.creepScore, time, goals) : null
+  const line = rift && role !== 'support' ? K.farm(cs, time, goals) : null
+  run.goals = line && goals; run.jungle = role === 'jungle'
   const foe = rift && me.position ? enemies.find(e => e.champ && e.position === me.position) : null
   const gold = data.activePlayer.currentGold || 0, bag = K.bagOf(me.items), b = state.build && champ && state.build.championId === champ.id ? state.build : null
   const option = b ? (settings.follow && !pinned ? K.closest(b, cat.items, bag, state.cycle) : state.cycle) : 0
-  const obj = rift ? K.objectives(data, me) : null, lead = s.kills + s.assists / 2 - s.deaths + (foe && line ? (s.creepScore - foe.cs) / 15 : 0)
+  const obj = rift ? K.objectives(data, me) : null, lead = s.kills + s.assists / 2 - s.deaths + (foe && line ? (cs - foe.cs) / 15 : 0)
   const own = detail(champ), other = foe && detail(foe.champ), vs = K.against(enemies, champ, b, cat.items, bag)
   const tip = K.tip({ me, gold, time, mode, blind: time - run.sightAt, line, level: settings.tipLevel, obj, objRemind: settings.objRemind, lead, champ: champ && { name: champ.name, tag: champ.tags[0], tips: own && own.tips }, foe: foe && { name: foe.champ.name, tag: foe.champ.tags[0], against: other && other.against } })
   const key = tip ? tip.kind + tip.text.replace(/[\d.]+/g, '') : ''
@@ -314,8 +320,8 @@ function coachNow(data, me, champ, mode) {
   if (rift) game.report = { goal: goals.csGoal, cs10: run.cs10, need10: Math.round(goals.csEarly * 10) }
   Object.assign(lv, {
     id: champ ? champ.id : null, level: me.level || data.activePlayer.level || 1, gold: Math.floor(gold), role, mode, bag: Object.keys(bag).map(Number), option,
-    farm: line, csGoal: goalAtNow(goals, time), autoGoal: goals.auto, pace: line ? K.pace(run.points, time, s.creepScore) : null, ten: line && role !== 'jungle' ? K.tenMinutes(time, s.creepScore, goals, run.cs10) : null,
-    rival: foe ? { id: foe.champ.id, name: foe.champ.name, cs: foe.cs, diff: s.creepScore - foe.cs } : null, chart: line && run.points.length > 3 ? { points: run.points.filter((_, i) => i % Math.ceil(run.points.length / 60) === 0).map(p => [p.t, p.cs]), goals: run.points.filter((_, i) => i % Math.ceil(run.points.length / 60) === 0).map(p => [p.t, K.farm(0, p.t, goals).need]) } : null,
+    farm: line, csGoal: goalAtNow(goals, time), autoGoal: goals.auto, pace: line ? K.pace(run.points, time, cs) : null, ten: line && role !== 'jungle' ? K.tenMinutes(time, cs, goals, run.cs10) : null,
+    rival: foe ? { id: foe.champ.id, name: foe.champ.name, cs: foe.cs, diff: cs - foe.cs } : null, chart: line && run.points.length > 3 ? { points: run.points.filter((_, i) => i % Math.ceil(run.points.length / 60) === 0).map(p => [p.t, p.cs]), goals: run.points.filter((_, i) => i % Math.ceil(run.points.length / 60) === 0).map(p => [p.t, K.farm(0, p.t, goals).need]) } : null,
     vision: rift ? score : null, visionGoal: rift ? K.visionGoal(role, time) : null, dead: me.isDead ? Math.max(0, Math.ceil(me.respawnTimer || 0)) : null,
     tip, tipAt: run.keyAt, next: K.nextItem(b, option, cat.items, bag, gold), strong: vs.strong, team: vs.team, objectives: obj
   })
@@ -484,6 +490,22 @@ async function findUpdate() {
   send()
   return !!pending
 }
+// Entre as leituras completas, olha só o seu ouro, 4 vezes por segundo, para o farm subir de 1 em 1.
+async function coinLoop() {
+  try {
+    if (state.live && state.live.farm && run.goals) {
+      const own = run, [p, g] = await Promise.all([liveGold(), liveStats()]), gold = p && p.currentGold, time = g && g.gameTime
+      if (own === run && Number.isFinite(gold) && Number.isFinite(time) && state.live && state.live.farm) {
+        const c = run.count, gain = c.gold === null ? 0 : gold - c.gold
+        const other = gain > 60 ? N.otherGold(((await liveEvents().catch(() => null)) || {}).Events, run.names, time) : false
+        const before = c.value
+        c.coins(gold, time, run.jungle, other)
+        if (c.value !== null && c.value !== before && state.live) { state.live.farm = K.farm(c.value, time, run.goals); send() }
+      }
+    }
+  } catch { /* a leitura completa segue valendo */ }
+  setTimeout(coinLoop, state.live ? (settings.light ? 500 : 250) : 3000)
+}
 async function loop() {
   try { await tick() } catch (e) { console.error(e) }
   setTimeout(loop, state.live || state.phase === 'ChampSelect' ? (settings.light ? 2500 : 1000) : ['Matchmaking', 'ReadyCheck'].includes(state.phase) ? 1000 : 3000)
@@ -577,12 +599,12 @@ function placeOverlay() {
   const wanted = settings.hold ? Date.now() < holdUntil : !overlayHidden
   const on = state.moving || (settings.overlay && wanted && !!state.live && (!settings.smart || settings.hold || timely(state.live)))
   const big = state.live && state.live.dead != null && settings.bigDead && !settings.slim && settings.tipsAt !== 'strip'
-  // O farm fica logo abaixo do contador do próprio LoL, no canto direito de cima.
-  placeWindow(farm, on, (b, k) => [b.width - Math.round(236 * k) - 6, Math.round(38 * k), Math.round(236 * k), Math.round((state.moving ? 84 : 56) * k)], settings.farmSpot)
+  // O farm fica abaixo do contador do próprio LoL e da linha de FPS, no canto direito de cima.
+  placeWindow(farm, on, (b, k) => [b.width - Math.round(236 * k) - 6, Math.round(66 * k), Math.round(236 * k), Math.round((state.moving ? 84 : 56) * k)], settings.farmSpot)
   // O completo e o painel grande usam duas colunas.
   if (settings.layout === 'row') {
     const at = (b, k) => Math.min(Math.round(980 * k), b.width - 16), x = (b, w) => (left0 ? 8 : b.width - w - 8), left0 = settings.corner === 'left'
-    placeWindow(overlay, on, (b, k) => [x(b, at(b, k)), left0 || !farm ? 6 : Math.round(100 * k), at(b, k), Math.round(230 * k)], settings.spot)
+    placeWindow(overlay, on, (b, k) => [x(b, at(b, k)), left0 || !farm ? 6 : Math.round(128 * k), at(b, k), Math.round(230 * k)], settings.spot)
     placeWindow(aside, on, (b, k) => (settings.tipsAt === 'strip' ? [x(b, Math.round(760 * k)), Math.round(90 * k), Math.round(760 * k), Math.round(76 * k)] : [left0 ? b.width - Math.round(290 * k) - 12 : 12, Math.round(b.height * 0.2), Math.round(290 * k), Math.round(760 * k)]), settings.tipSpot)
     return
   }
@@ -838,6 +860,6 @@ app.whenReady().then(async () => {
   const auto = () => findUpdate().catch(() => {})
   auto(); setInterval(auto, 30 * 60e3)
   // A leitura do LoL começa já, sem esperar a internet.
-  loop(); await loadCatalog()
+  loop(); coinLoop(); await loadCatalog()
 })
 app.on('will-quit', () => globalShortcut.unregisterAll())

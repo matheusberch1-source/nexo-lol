@@ -112,6 +112,9 @@ class Client {
 }
 
 const live = () => local({ port: LIVE_PORT, url: '/liveclientdata/allgamedata', timeout: 2500 })
+const liveGold = () => local({ port: LIVE_PORT, url: '/liveclientdata/activeplayer', timeout: 1000 })
+const liveStats = () => local({ port: LIVE_PORT, url: '/liveclientdata/gamestats', timeout: 1000 })
+const liveEvents = () => local({ port: LIVE_PORT, url: '/liveclientdata/eventdata', timeout: 1000 })
 
 async function web(url, ms = 12000) {
   const r = await fetch(url, { signal: AbortSignal.timeout(ms) })
@@ -225,4 +228,4 @@ class Stats {
   }
 }
 
-module.exports = { Client, Catalog, Stats, live, serverStatus }
+module.exports = { Client, Catalog, Stats, live, liveGold, liveStats, liveEvents, serverStatus }
