@@ -31,14 +31,14 @@ const views = {
   match: () => matchPage(),
   patch: () => patchPage(),
   learn: () => learnPage(),
-  now() { return service() + (S.select ? teamsView() : '') + views.main() },
+  now() { return service() + (S.select ? teamsView() + pickView() : '') + views.main() },
   main() {
     const b = S.build
     if (S.players || S.live || ['GameStart', 'InProgress', 'Reconnect'].includes(S.phase)) return notesFor(S.foes ? S.foes.ids : []) + foesView() + (S.players ? playersView() : '') + (b ? buildView(b) : S.live ? empty('Partida em andamento', S.buildError || 'Buscando a build do seu campeão.') : empty('Carregando a partida', 'O painel aparece sobre o jogo quando ela começar.'))
     if (S.select) {
       const tips = adviceView() + notesFor(S.select.enemies) + foesView()
       if (b) return tips + buildView(b)
-      if (tips) return tips + (S.select.championId ? `<p class="dim">${esc(S.buildError || (S.select.mode === 'other' ? 'O Nexo ainda não tem builds para este modo.' : 'Buscando a build…'))}</p>` : '')
+      if (tips || S.select.pick) return tips + (S.select.championId ? `<p class="dim">${esc(S.buildError || (S.select.mode === 'other' ? 'O Nexo ainda não tem builds para este modo.' : 'Buscando a build…'))}</p>` : '')
       if (S.buildError) return empty('Sem estatísticas', S.buildError + ' Vou tentar de novo sozinho.')
       if (S.select.mode === 'other') return empty('Modo sem estatísticas', 'O Nexo ainda não tem builds para este modo.')
       return S.select.championId ? empty('Buscando a build', 'Só um instante.') : empty('Escolha seu campeão', 'A build aparece aqui assim que você selecionar.')
@@ -93,7 +93,7 @@ function backdrop() {
 }
 // Vitória e nível de cada campeão, buscados uma vez.
 let numbers = null
-function loadNumbers() { if (numbers) return; numbers = {}; call('numbers').then(n => { numbers = n; const g = $('#grid'); if (g && !ui.champ) { g.innerHTML = gridHtml(); drawn = '' } }).catch(() => { setTimeout(() => { numbers = null }, 60e3) }) }
+function loadNumbers() { if (numbers) return; numbers = {}; call('numbers').then(n => { numbers = n; const g = $('#grid'); if (g && !ui.champ) { g.innerHTML = gridHtml(); drawn = '' } draw() }).catch(() => { setTimeout(() => { numbers = null }, 60e3) }) }
 const cardNumbers = id => { const n = numbers && numbers[id]; return n ? `<em>${tierBadge(n.tier)}<b class="num">${pc(n.win)}</b><small>de vitória${POSN[n.position] ? `, ${POSN[n.position]}` : ''}</small></em>` : '' }
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q)) && (!more.cls || c.tags.includes(more.cls)) && (!more.easy || (c.difficulty > 0 && c.difficulty <= 4))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button class="cc" data-champ="${c.id}"><img src="${esc(cardOf(c.id))}" loading="lazy" alt="">${cardNumbers(c.id)}<span>${esc(c.name)}</span></button></div>`).join('') || '<p class="dim">Nenhum campeão encontrado.</p>'
@@ -110,7 +110,12 @@ function draw() {
   const html = C ? views[tab]() : S.catalogError ? empty('Sem internet', S.catalogError, '<button class="plain" data-catalog>Tentar de novo</button>') : skel(4)
   // Não apaga o que está sendo escrito.
   if (document.activeElement && document.activeElement.tagName === 'TEXTAREA' && main.contains(document.activeElement)) return
-  if (html !== drawn) { main.innerHTML = html; drawn = html }
+  if (html === drawn) return
+  // Mantém a busca e a rolagem da lista de escolha enquanto a seleção muda.
+  const q = document.activeElement && document.activeElement.id === 'pq' ? document.activeElement.selectionStart : null, y = $('#pgrid') ? $('#pgrid').scrollTop : 0
+  main.innerHTML = html; drawn = html
+  if ($('#pgrid')) $('#pgrid').scrollTop = y
+  if (q !== null && $('#pq')) { $('#pq').focus(); $('#pq').setSelectionRange(q, q) }
 }
 async function openChamp(id, pos, mode) {
   if (ui.champ !== id || tab !== 'champs') { ui.sub = 'build'; more.vs = null; more.vsData = null }

@@ -21,6 +21,7 @@ const isOrder = v => Array.isArray(v) && v.length === BLOCKS.length && BLOCKS.ev
 const isSpot = v => v === null || (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite))
 const isSkins = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).length <= 400 && Object.entries(v).every(([k, n]) => /^\d+$/.test(k) && Number.isInteger(n) && n >= 0 && n < 1000)
 const SETTINGS = {
+  layout: ['row', oneOf('row', 'column')], oneClick: [false, bool],
   style: ['cards', oneOf('min', 'cards', 'full')], tipsAt: ['panel', oneOf('panel', 'split', 'strip')], tipSpot: [null, isSpot], smart: [false, bool], bigDead: [true, bool], order: [BLOCKS, isOrder], byRole: [true, bool], autoScale: [true, bool],
   tipLevel: ['normal', oneOf('new', 'normal', 'pro')], autoGoal: [true, bool], farmLook: ['ring', oneOf('ring', 'bar')], objRemind: [true, bool], follow: [true, bool], showGold: [true, bool], showObjectives: [true, bool], showMap: [true, bool], showChart: [true, bool], skins: [{}, isSkins], drift: [true, bool],
   autoImport: [false, bool], flashKey: ['F', oneOf('D', 'F')], playerRanks: [false, bool], favs: [[], v => Array.isArray(v) && v.length <= 200 && v.every(Number.isInteger)],
@@ -318,8 +319,9 @@ async function tick() {
   if (phase === 'ChampSelect') {
     try {
       if (changed || !selectMode) selectMode = L.modeOf((await client.get('/lol-gameflow/v1/session')).map.gameMode) || 'other'
-      const pure = L.selectionOf(await client.get('/lol-champ-select/v1/session'))
-      state.select = pure && { ...pure }
+      const session = await client.get('/lol-champ-select/v1/session'), pure = L.selectionOf(session)
+      state.select = pure && { ...pure, pick: L.pickAction(session) }
+      if (state.select && state.select.pick) state.select.can = await client.get('/lol-champ-select/v1/pickable-champion-ids').catch(() => null)
       if (state.select) {
         lastSelection = { ...state.select, mode: selectMode }
         state.select.mode = selectMode
@@ -358,6 +360,16 @@ async function tick() {
   if (!['ChampSelect', 'InProgress', 'GameStart', 'Reconnect'].includes(phase) && !state.live) { buildKey = null; state.build = null; state.buildError = null; state.imported = null; lastSelection = null; state.foes = null }
   placeOverlay()
   send()
+}
+// Skins que você tem e o preço das outras, direto do cliente do LoL.
+let shop = null
+async function prices() {
+  if (shop && Date.now() - shop.at < 6e5) return shop.list
+  let l = await client.get('/lol-catalog/v1/items/CHAMPION_SKIN').catch(() => null)
+  if (!Array.isArray(l) || !l.length) l = await client.get(`/lol-store/v1/catalog?inventoryType=${encodeURIComponent('["CHAMPION_SKIN"]')}`).catch(() => null)
+  if (!Array.isArray(l) || !l.length) return null
+  shop = { at: Date.now(), list: L.skinPrices(l) }
+  return shop.list
 }
 let pending = null
 async function findUpdate() {
@@ -448,6 +460,12 @@ function placeOverlay() {
   const on = state.moving || (settings.overlay && wanted && !!state.live && (!settings.smart || settings.hold || timely(state.live)))
   const big = state.live && state.live.dead != null && settings.bigDead && settings.tipsAt !== 'strip'
   // O completo e o painel grande usam duas colunas.
+  if (settings.layout === 'row') {
+    const at = (b, k) => Math.min(Math.round(980 * k), b.width - 16), x = (b, w) => (left0 ? 8 : b.width - w - 8), left0 = settings.corner === 'left'
+    placeWindow(overlay, on, (b, k) => [x(b, at(b, k)), 6, at(b, k), Math.round(230 * k)], settings.spot)
+    placeWindow(aside, on, (b, k) => (settings.tipsAt === 'strip' ? [x(b, Math.round(760 * k)), Math.round(90 * k), Math.round(760 * k), Math.round(76 * k)] : [left0 ? b.width - Math.round(290 * k) - 12 : 12, Math.round(b.height * 0.2), Math.round(290 * k), Math.round(760 * k)]), settings.tipSpot)
+    return
+  }
   const wide = k => Math.round((big || settings.style === 'full' ? 580 : 290) * k), slim = k => Math.round(290 * k), left = settings.corner === 'left'
   placeWindow(overlay, on, (b, k) => [left ? 12 : b.width - wide(k) - 12, Math.round(b.height * 0.16), wide(k), Math.round(1000 * k)], settings.spot)
   placeWindow(aside, on, (b, k) => (settings.tipsAt === 'strip' ? [Math.round((b.width - 760 * k) / 2), 8, Math.round(760 * k), Math.round(76 * k)] : [left ? b.width - slim(k) - 12 : 12, Math.round(b.height * 0.2), slim(k), Math.round(760 * k)]), settings.tipSpot)
@@ -481,6 +499,7 @@ function applySetting(key) {
   if (KEYS.includes(key) || key === 'hold') registerKeys()
   if (key === 'corner' || key === 'display') { settings.spot = null; saveSettings() }
   if (key === 'corner' || key === 'display' || key === 'tipsAt') { settings.tipSpot = null; saveSettings() }
+  if (key === 'layout') { settings.spot = settings.tipSpot = null; saveSettings() }
   if (key === 'tipsAt') wantAside()
   if (key === 'follow') pinned = false
   if (key === 'favs') setFace().catch(() => {})
@@ -565,6 +584,21 @@ const calls = {
       return s && { id: c.id, tier: s.tier_data.tier, rank: s.tier_data.rank, win: s.win_rate, pick: s.pick_rate, ban: s.ban_rate }
     }).filter(Boolean).sort((a, b) => a.rank - b.rank)
   },
+  // Escolhe o campeão no LoL. Só roda com o clique do jogador.
+  async pick({ id, lock }) {
+    if (!catalog.data || !catalog.data.champions[id]) throw new Error('Campeão desconhecido.')
+    const session = await client.get('/lol-champ-select/v1/session').catch(() => { throw new Error('A seleção de campeão não está aberta.') }), a = L.pickAction(session)
+    if (!a) throw new Error(((session.actions || []).flat()).some(x => x && x.type === 'pick') ? 'Você já confirmou seu campeão.' : 'Neste modo o campeão é escolhido pelo LoL.')
+    if (lock && !a.now) throw new Error('Ainda não é a sua vez. Deixei o campeão marcado.')
+    const can = await client.get('/lol-champ-select/v1/pickable-champion-ids').catch(() => null)
+    if (Array.isArray(can) && can.length && !can.includes(id)) throw new Error('Esse campeão não está disponível agora.')
+    await client.request('PATCH', `/lol-champ-select/v1/session/actions/${a.id}`, { championId: id, completed: !!lock }).catch(() => { throw new Error('O LoL não aceitou essa escolha. Tente pelo jogo.') })
+    if (state.select) { state.select.championId = id; if (lock) { state.select.locked = true; state.select.pick = null } send() }
+  },
+  async skins(id) {
+    const me = await client.get('/lol-summoner/v1/current-summoner'), [l, p] = await Promise.all([client.get(`/lol-champions/v1/inventories/${Number(me.summonerId)}/champions/${Number(id)}/skins`), prices()])
+    return L.skinShelf(Number(id), l, p)
+  },
   // Vitória e nível de cada campeão na rota principal, para mostrar ao passar o mouse.
   async numbers() {
     return Object.fromEntries((await stats.list('ranked', settings.tier)).map(c => { const p = [...(c.positions || [])].sort((a, b) => b.stats.role_rate - a.stats.role_rate || b.stats.pick_rate - a.stats.pick_rate)[0]; return p && [c.id, { win: p.stats.win_rate, tier: p.stats.tier_data ? p.stats.tier_data.tier : null, position: L.toPosition(p.name) }] }).filter(Boolean))
@@ -623,6 +657,8 @@ app.whenReady().then(async () => {
     const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
     for (const k of Object.keys(SETTINGS)) if (SETTINGS[k][1](saved[k])) settings[k] = saved[k]
     if (typeof saved.folder === 'string') settings.folder = saved.folder
+    // Quem vem da versão com painel em pé começa com a barra deitada, no canto de cima.
+    if (!saved.layout) Object.assign(settings, { spot: null, tipSpot: null, corner: 'left', tipsAt: 'panel' })
     if (saved.mini === true && !saved.style) settings.style = 'min'
   } catch { /* primeira abertura */ }
   catalog = new Catalog(app.getPath('userData')); stats = new Stats(app.getPath('userData')); stats.prune()

@@ -41,3 +41,13 @@ test('meta de farm muda por fase', () => {
 test('histórico junta sem repetir e em ordem', () => {
   assert.deepEqual(L.mergeHistory([{ id: 1, when: 1 }], [{ id: 2, when: 2 }, { id: 1, when: 1 }]).map(m => m.id), [2, 1])
 })
+
+test('escolha: acha só a sua ação e sabe se é a sua vez', () => {
+  const s = { localPlayerCellId: 2, actions: [[{ id: 1, actorCellId: 2, type: 'ban', completed: false, isInProgress: true }], [{ id: 5, actorCellId: 1, type: 'pick', completed: false, isInProgress: true }, { id: 6, actorCellId: 2, type: 'pick', completed: false, isInProgress: false }]] }
+  assert.deepEqual(L.pickAction(s), { id: 6, now: false, banning: true }); s.actions[1][1].completed = true; assert.equal(L.pickAction(s), null); assert.equal(L.pickAction({}), null)
+})
+test('skins: suas, preço, promoção e fora da loja', () => {
+  const rp = cost => [{ currency: 'RP', cost }], p = L.skinPrices([{ itemId: 103001, prices: rp(975) }, { itemId: 103002, prices: rp(1350), sale: { endDate: '2999-01-01', prices: rp(675) } }, { itemId: 103003, active: false, prices: rp(520) }, { itemId: 103004, prices: [{ currency: 'IP', cost: 9 }] }, { itemId: 103006, prices: [{ currency: 'RP', cost: 750, sale: { endDate: '2999-01-01', cost: 375 } }] }, { itemId: 103005, prices: rp(1820), sale: { endDate: '2020-01-01', prices: rp(900) } }])
+  assert.deepEqual(p, { 103001: { rp: 975, was: null }, 103002: { rp: 675, was: 1350 }, 103003: null, 103004: null, 103005: { rp: 1820, was: null }, 103006: { rp: 375, was: 750 } })
+  const s = L.skinShelf(103, [{ id: 103001, ownership: { owned: true } }, { id: 103002 }, { id: 104001 }], p); assert.deepEqual(Object.keys(s), ['1', '2']); assert.equal(s[1].owned, true); assert.equal(s[2].price.rp, 675); assert.equal(L.skinShelf(103, [{ id: 103002 }], null)[2].price, undefined)
+})

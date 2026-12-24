@@ -17,6 +17,7 @@
 - **Feitos na 2.0.0:** visual novo inteiro (20 melhorias: letras, menu com ícones, janela sem borda, arte de fundo, tela inicial, emblema do elo, cartões, árvore de runas, itens em sequência, times lado a lado, níveis coloridos, painel e ajustes novos) e 8 ideias: lembretes pelo relógio, anotações por adversário, runas por adversário, resumo do time inimigo, conquistas, contra quem você sofre, trilha do campeão, cor do seu campeão.
 - **Feitos na 2.1.0 (pedido direto):** dicas na partida, meta de farm em tropas, inimigo forte do placar com opções de item.
 - **Feitos na 3.0.0 (lista de 70 ideias):** 1, 2, 7, 8, 11 a 38, 41, 44, 48, 51 a 57, 59 a 64, 67 e 68. Padrões escolhidos: logo N dobrado, estilo Cartões, painel sempre na tela, dicas junto do painel. Objetivos usam só eventos já anunciados pelo jogo; bônus só do próprio time; itens e jogadas sempre em opções.
+- **Feitos na 3.1.0 (pedido direto):** painel deitado no canto de cima à esquerda, skins que o jogador tem coloridas e as outras em cinza com cadeado e preço, escolha de campeão pelo Nexo.
 
 ## Regras que não se negociam
 - Só fontes oficiais do jogo no próprio PC (cliente do LoL e dados ao vivo). Nunca ler memória, injetar código, simular teclado ou mouse.
@@ -24,7 +25,7 @@
 - Não ditar decisões na partida: nada de "compre isto" ou "suba agora". Mostrar opções fixas, conhecidas antes do jogo.
 - Não mostrar taxa de vitória de aprimoramentos nem de itens da Arena.
 - Não revelar nomes escondidos na seleção.
-- Não aceitar fila nem escolher campeão pelo jogador.
+- Não aceitar fila nem escolher campeão sozinho. A escolha só vai para o LoL com o clique do jogador.
 - Nunca apagar página de runas ou lista de itens que não foi criada pelo Nexo.
 - Nada de dado inventado: se a fonte falhar, avisar; runas caem para a recomendação oficial do cliente.
 

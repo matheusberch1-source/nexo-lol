@@ -18,6 +18,10 @@ exports.start = async function (dir) {
     if (u.endsWith('gameflow-phase')) return reply(res, w.phase)
     if (u === '/lol-gameflow/v1/session') return reply(res, { map: { gameMode: w.mode }, gameData: { gameId: 500, teamOne: ids.slice(0, 5).map((c, i) => ({ championId: c, puuid: 'p' + i })), teamTwo: ids.slice(5).map((c, i) => ({ championId: c, puuid: 'p' + (i + 5) })) } })
     if (u === '/lol-champ-select/v1/session') return w.session ? reply(res, w.session) : reply(res, {}, 404)
+    if (u.startsWith('/lol-champ-select/v1/session/actions/') && q.method === 'PATCH') { const a = (w.session.actions || []).flat().find(x => x.id === Number(u.split('/').pop())); Object.assign(a, b); const p = w.session.myTeam[0]; if (b.completed) { p.championId = b.championId; a.isInProgress = false } else p.championPickIntent = b.championId; return reply(res, undefined, 204) }
+    if (u.endsWith('pickable-champion-ids')) return reply(res, ids.filter(i => i !== 11))
+    if (/\/inventories\/5\/champions\/103\/skins$/.test(u)) return reply(res, Array.from({ length: 90 }, (_, n) => ({ championId: 103, id: 103000 + n, ownership: { owned: n < 2 || n === 5 } })))
+    if (u === '/lol-catalog/v1/items/CHAMPION_SKIN') return reply(res, Array.from({ length: 30 }, (_, n) => ({ itemId: 103000 + n, active: n !== 4, prices: [{ currency: 'RP', cost: 975 + n * 10 }], sale: n === 3 ? { startDate: '2020-01-01T00:00:00Z', endDate: '2999-01-01T00:00:00Z', prices: [{ currency: 'RP', cost: 487 }] } : null })))
     if (u === '/lol-perks/v1/pages') { if (q.method === 'POST') { const p = { ...b, id: 77 }; w.pages.push(p); return reply(res, p) } return reply(res, w.pages) }
     if (u === '/lol-summoner/v1/current-summoner') return reply(res, { summonerId: 5, puuid: 'eu', gameName: 'Jogador', tagLine: 'BR1', summonerLevel: 210 })
     if (u.startsWith('/lol-item-sets/')) { if (q.method === 'PUT') w.sets = b; return reply(res, w.sets) }
@@ -60,7 +64,7 @@ exports.start = async function (dir) {
       return R({ data_details: '4_14_50_60' })
     }
     const image = { full: 'a.png' }
-    const full = i => ({ key: String(i), id: names[i][0], name: names[i][1], tags: ['Assassin'], info: { attack: 9, magic: 1, difficulty: i % 9 }, image, stats: { hp: u.includes('99.1.1') && i === 103 ? 610 : 590 }, skins: [{ num: 0, name: 'default' }, { num: 1, name: 'Festa' }], allytips: ['Use a passiva.'], enemytips: ['Compre armadura.'], passive: { name: 'Passiva', description: 'Algo', image }, spells: ['Q', 'W', 'E', 'R'].map(k => ({ id: names[i][0] + k, name: 'Habilidade ' + k, description: 'Causa dano.', cooldown: [9], cooldownBurn: '9', cost: [50], costBurn: '50', range: [900], rangeBurn: '900', image })) })
+    const full = i => ({ key: String(i), id: names[i][0], name: names[i][1], tags: ['Assassin'], info: { attack: 9, magic: 1, difficulty: i % 9 }, image, stats: { hp: u.includes('99.1.1') && i === 103 ? 610 : 590 }, skins: [{ num: 0, name: 'default' }, { num: 1, name: 'Festa' }, { num: 2, name: 'Noite' }, { num: 3, name: 'Fogo' }, { num: 4, name: 'Antiga' }], allytips: ['Use a passiva.'], enemytips: ['Compre armadura.'], passive: { name: 'Passiva', description: 'Algo', image }, spells: ['Q', 'W', 'E', 'R'].map(k => ({ id: names[i][0] + k, name: 'Habilidade ' + k, description: 'Causa dano.', cooldown: [9], cooldownBurn: '9', cost: [50], costBurn: '50', range: [900], rangeBurn: '900', image })) })
     if (u.endsWith('championFull.json')) return reply(res, { data: Object.fromEntries(ids.map(i => [names[i][0], full(i)])) })
     const one = u.match(/champion\/(\w+)\.json$/); if (one) return reply(res, { data: { [one[1]]: full(ids.find(i => names[i][0] === one[1])) } })
     if (u.endsWith('champion.json')) return reply(res, { data: Object.fromEntries(ids.map(i => [names[i][0], { key: String(i), id: names[i][0], name: names[i][1], tags: ['Assassin'], info: { attack: 9, magic: 1, difficulty: i % 9 }, image }])) })

@@ -6,6 +6,8 @@ const shown = b => (pick.vs && pick.vsBuild) || b
 const isFav = id => S.settings.favs.includes(id)
 const star = id => `<button class="star ${isFav(id) ? 'on' : ''}" data-fav="${id}" aria-pressed="${isFav(id)}" title="${isFav(id) ? 'Tirar dos favoritos' : 'Favoritar'}" aria-label="Favorito">${ic('star')}</button>`
 const face = (id, note, cls = '') => `<div>${img(champ(id))}${esc((champ(id) || {}).name || '?')}${note ? `<br><span class="num ${cls}">${note}</span>` : ''}</div>`
+// O mesmo retrato, clicável quando dá para escolher o campeão.
+const facePick = (id, note, cls) => { const h = face(id, note, cls); return canPick(id) ? h.replace(/^<div>/, `<button data-pick="${id}">`).replace(/<\/div>$/, '</button>') : h }
 const winClass = v => v >= .5 ? 'win' : 'loss'
 
 function loadExtras(b) {
@@ -111,9 +113,9 @@ function adviceView() {
   }
   if (!s.locked && a.picks) {
     const lane = a.lane && champ(a.lane)
-    if (a.picks.favs.length) out.push(`<section><h2>Seus favoritos nesta rota</h2>${list(a.picks.favs, p => face(p.id, pc(p.vs ?? p.win), winClass(p.vs ?? p.win)))}</section>`)
-    out.push(`<section class="${a.picks.favs.length ? '' : 'wide'}"><h2>${lane ? `Boas opções contra ${esc(lane.name)}` : 'Boas opções para a rota'}</h2>${list(a.picks.best, p => face(p.id, pc(p.vs ?? p.win), winClass(p.vs ?? p.win)))}${lane ? '<p class="dim">Adversário da rota estimado pela posição mais comum.</p>' : ''}</section>`)
-    if (a.synergy && a.synergy.list.length) out.push(`<section><h2>Combinam com ${esc((champ(a.synergy.ally) || {}).name)}</h2>${list(a.synergy.list, p => face(p.id, pc(p.win), winClass(p.win)))}</section>`)
+    if (a.picks.favs.length) out.push(`<section><h2>Seus favoritos nesta rota</h2>${list(a.picks.favs, p => facePick(p.id, pc(p.vs ?? p.win), winClass(p.vs ?? p.win)))}</section>`)
+    out.push(`<section class="${a.picks.favs.length ? '' : 'wide'}"><h2>${lane ? `Boas opções contra ${esc(lane.name)}` : 'Boas opções para a rota'}</h2>${list(a.picks.best, p => facePick(p.id, pc(p.vs ?? p.win), winClass(p.vs ?? p.win)))}${lane ? '<p class="dim">Adversário da rota estimado pela posição mais comum.</p>' : ''}</section>`)
+    if (a.synergy && a.synergy.list.length) out.push(`<section><h2>Combinam com ${esc((champ(a.synergy.ally) || {}).name)}</h2>${list(a.synergy.list, p => facePick(p.id, pc(p.win), winClass(p.win)))}</section>`)
     if (a.bans && a.bans.length) out.push(`<section><h2>Opções de banimento</h2>${list(a.bans, p => face(p.id, `atrapalha ${esc((champ(p.against) || {}).name)}`, 'dim'))}</section>`)
   }
   if (a.balance) out.push(`<section class="wide slim"><b>Seu time:</b> ${a.balance.physical} de dano físico, ${a.balance.magic} de dano mágico. ${a.balance.tips.map(esc).join(' ')}</section>`)

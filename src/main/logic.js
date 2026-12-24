@@ -41,6 +41,27 @@ function selectionOf(session) {
   }
 }
 
+// Sua ação de escolha na seleção: de quem é a vez, sem decidir nada pelo jogador.
+function pickAction(session) {
+  const all = ((session && session.actions) || []).flat().filter(a => a && a.actorCellId === session.localPlayerCellId && !a.completed), a = all.find(x => x.type === 'pick')
+  return a ? { id: a.id, now: !!a.isInProgress, banning: all.some(x => x.type === 'ban' && x.isInProgress) } : null
+}
+// Preço em RP de cada skin, pela loja do próprio jogador. null: fora da loja.
+function skinPrices(items) {
+  const out = {}
+  for (const i of items || []) {
+    if (!i || !i.itemId) continue
+    const rp = l => { const p = (l || []).find(x => x && x.currency === 'RP' && x.cost > 0); return p || null }, base = rp(i.prices), full = base && base.cost, now = Date.now(), live = s => s && !(Date.parse(s.startDate) > now) && !(Date.parse(s.endDate) < now)
+    // A promoção pode vir junto do item ou do próprio preço.
+    const off = live(i.sale) && rp(i.sale.prices), cut = off ? off.cost : base && live(base.sale) && base.sale.cost > 0 ? base.sale.cost : null
+    out[i.itemId] = i.active === false || full === null ? null : { rp: cut && cut < full ? cut : full, was: cut && cut < full ? full : null }
+  }
+  return out
+}
+function skinShelf(championId, skins, prices) {
+  return Object.fromEntries((skins || []).filter(s => Math.floor(s.id / 1000) === championId).map(s => [s.id % 1000, { owned: !!(s.ownership && s.ownership.owned), price: prices ? prices[s.id] || null : undefined }]))
+}
+
 const pct = (a, b) => (b ? a / b : 0)
 const best = list => [...(list || [])].sort((a, b) => b.play - a.play)[0] || null
 
@@ -160,4 +181,4 @@ function coach(matches, csGoal) {
   return tips
 }
 
-module.exports = { TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach, goalAt }
+module.exports = { pickAction, skinPrices, skinShelf, TAG, RIFT, toPosition, parseLockfile, installPathFromYaml, modeOf, selectionOf, normalizeBuild, mainPosition, runePage, isOurs, itemSet, mergeSets, orderSpells, liveView, mergeHistory, matchSummary, coach, goalAt }

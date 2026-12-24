@@ -112,6 +112,33 @@ function blocksFor(s, l, f, style) {
   if (f.tipsAt === 'strip') keep = ASIDE ? [] : keep.filter(b => b !== 'tip')
   return order.filter(b => keep.includes(b))
 }
+// Barra deitada: os mesmos dados em peças baixas. A segunda fileira só entra no Completo e enquanto você renasce.
+const bit = {
+  me: (s, l, f) => (f.showNumbers ? `${l.id ? `<span class="pt">${face(l.id)}<i>${l.level}</i></span>` : ''}<span><b class="n">${l.kda.join('/')}</b><small>${l.dead != null ? `volta em ${l.dead}s` : l.objectives && l.objectives.buff ? `${esc(l.objectives.buff.name)} ${clock(l.objectives.buff.secs)}` : l.csMin != null && l.role !== 'support' ? `${n1(l.csMin)} por min` : 'A/M/A'}</small></span>` : ''),
+  farm(s, l, f) {
+    if (!f.showNumbers || !l.mode) return ''
+    const sup = l.role === 'support' && f.byRole, m = !sup && l.farm
+    if (!m && (!Number.isInteger(l.vision) || l.visionGoal === null)) return ''
+    const v = m ? m.cs : l.vision, need = m ? m.need : l.visionGoal, left = Math.max(0, need - v)
+    const sub = m && l.ten && l.ten.result === undefined && l.ten.secs <= 120 ? `10 min em ${clock(l.ten.secs)}` : m && l.rival ? `${l.rival.diff > 0 ? '+' : l.rival.diff < 0 ? '−' : ''}${Math.abs(l.rival.diff)} contra ${esc(l.rival.name)}` : `meta ${need}`
+    return `${ringOf(v, need, !left, v, m ? 'farm' : 'visão')}<span><b class="${left ? 'warn' : 'good'}">${left ? `faltam ${left}` : 'na meta'}</b><small>${sub}</small></span>`
+  },
+  tip(s, l, f) { const t = f.showTips && l.tip; return t ? `${ic(KIND[t.tag] || KIND[t.kind] || 'zap')}<p><b>${esc(t.kind)}</b> ${esc(t.text)}</p>` : '' },
+  strong(s, l, f) {
+    const st = f.showStrong && l.strong, g = (st && st.options[0]) || (f.showStrong && (l.team || [])[0])
+    return st || g ? `<span>${st ? `<small class="fo">${face(st.id, 'xs')}${esc(st.name)} ${st.kda.join('/')}</small>` : `<small>${esc(g.why)}</small>`}${g ? `<span class="im">${g.ids.map(i => pic(i)).join('')}</span>` : '<small>está forte</small>'}</span>` : ''
+  },
+  gold(s, l, f) { const n = f.showGold && l.next; return n && item(n.id) ? `${pic(n.id)}<span><b>${n.left ? num(n.left) : 'Dá para comprar'}</b><small>${n.left ? 'de ouro faltando' : 'próximo item'}</small>${barOf(n.done, !n.left)}</span>` : '' },
+  items(s, l, f) { const b = s.build, c = b && f.showItems && b.core[l.option || 0], have = new Set(l.bag || []); return c ? `<span><small>Opção ${(l.option || 0) + 1}</small><span class="im">${c.ids.map(i => pic(i, have.size ? (have.has(i) ? 'got' : 'miss') : '')).join('')}</span></span>` : '' }
+}
+function row(s, l, f, style, dead) {
+  const jungle = l.role === 'jungle' && f.byRole, first = style === 'min' ? ['me', 'farm', 'tip'] : ['me', 'farm', 'tip', 'gold', 'strong', 'items'], under = ['items', 'objectives', 'skills', 'map']
+  const out = f.tipsAt === 'panel' ? [] : ['tip'], list = f.order.filter(b => first.includes(b) && !out.includes(b))
+  const one = list.map(b => { const h = bit[b](s, l, f); return h ? `<div class="b b-${b}" data-b="${b}">${h}</div>` : '' }).join('')
+  const two = dead || style === 'full' ? f.order.filter(b => under.includes(b)) : jungle && style === 'cards' ? ['objectives'] : []
+  const more = two.map(b => { const h = block[b](s, l, f, style); return h ? `<div class="b b-${b}" data-b="${b}">${h}</div>` : '' }).join('')
+  return `<div class="r">${one}</div>${more ? `<div class="r two">${more}</div>` : ''}`
+}
 function strip(l, f) {
   const m = l.role === 'support' && f.byRole ? null : l.farm, t = f.showTips && l.tip
   return `<div class="strip">${m ? `<span class="${m.left ? 'warn' : 'good'}"><b>${m.cs}</b>${m.left ? ` faltam ${m.left}` : ' na meta'}</span>` : Number.isInteger(l.vision) ? `<span><b>${l.vision}</b> de ${l.visionGoal} de visão</span>` : ''}${t ? `<span class="t">${ic(KIND[t.tag] || KIND[t.kind] || 'zap', 's')}<span><b>${esc(t.kind)}</b> ${esc(t.text)}</span></span>` : ''}</div>`
@@ -123,15 +150,21 @@ async function show(s) {
   const l = s.live || (s.moving ? sample(f) : null)
   if (!l) return
   const dead = l.dead !== null && l.dead !== undefined && f.bigDead && f.tipsAt !== 'strip', style = dead ? 'full' : f.style
-  document.body.className = [s.moving && 'moving', dead && 'dead', 'st-' + style, ASIDE && 'aside', ASIDE && f.tipsAt === 'strip' && 'top'].filter(Boolean).join(' ')
+  const flat = f.layout === 'row' && !ASIDE
+  document.body.className = [flat && 'flat', s.moving && 'moving', dead && 'dead', 'st-' + style, ASIDE && 'aside', ASIDE && f.tipsAt === 'strip' && 'top'].filter(Boolean).join(' ')
   if (!ASIDE && l.remind && l.remind !== said && f.remindSound) beep()
   said = l.remind || ''
   const list = blocksFor(s, l, f, style)
-  const html = `${l.remind && ASIDE === (f.tipsAt !== 'panel') ? `<div class="remind">${esc(l.remind)}</div>` : ''}${s.moving ? '<div class="grab">Arraste para mover</div>' : ''}${ASIDE && f.tipsAt === 'strip' ? strip(l, f) : list.map(b => { const h = block[b](s, l, f, style); return h ? `<div class="b b-${b}" data-b="${b}">${h}</div>` : '' }).join('')}`
+  const html = `${l.remind && ASIDE === (f.tipsAt !== 'panel') ? `<div class="remind">${esc(l.remind)}</div>` : ''}${s.moving ? '<div class="grab">Arraste para mover</div>' : ''}${ASIDE && f.tipsAt === 'strip' ? strip(l, f) : flat ? row(s, l, f, style === 'full' && f.style !== 'full' ? f.style : style, dead) : list.map(b => { const h = block[b](s, l, f, style); return h ? `<div class="b b-${b}" data-b="${b}">${h}</div>` : '' }).join('')}`
   if (html === drawn) return
   o.innerHTML = html; drawn = html
   const key = l.tip ? l.tip.kind + l.tip.text.replace(/\d+/g, '') : ''
   if (key !== lastTip) { lastTip = key; const t = o.querySelector('.b-tip,.strip .t'); if (t) t.classList.add('new') }
+  if (flat) {
+    // Falta largura: saem as últimas peças, menos você, farm e dica.
+    for (const r of o.querySelectorAll('.r')) while (r.scrollWidth > r.clientWidth + 1) { const e = [...r.children].reverse().find(x => r.classList.contains('two') || !['me', 'farm', 'tip'].includes(x.dataset.b)); if (!e) break; e.remove() }
+    return
+  }
   for (const b of [...list].reverse()) {
     if (o.scrollHeight <= innerHeight) break
     const e = o.querySelector(`[data-b=${b}]`)

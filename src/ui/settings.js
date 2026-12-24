@@ -28,13 +28,15 @@ function configView() {
   const cats = {
     build: ['Build', 'swords', () => `  ${chk('autoImport', 'Enviar a build sozinho', 'Ao confirmar o campeão, envia runas, itens e feitiços sem precisar clicar.')}
   ${sel('flashKey', 'Flash na tecla', 'Usado ao enviar os feitiços.', [['D', 'D'], ['F', 'F']])}
+  ${chk('oneClick', 'Escolher campeão com um clique', 'Na sua vez, clicar no campeão já confirma no LoL, sem volta. Desligado, o clique marca e você aperta Confirmar.')}
 `],
     panel: ['Painel na partida', 'panel-top', () => `  ${chk('overlay', 'Painel durante a partida', 'O LoL precisa estar no modo Sem Bordas.')}
   <div class="set"><b>Posição do painel</b><button class="plain ${S.moving ? 'on' : ''}" data-move>${S.moving ? 'Pronto, guardar' : 'Mover com o mouse'}</button><small>${S.moving ? 'Arraste o painel para onde quiser e clique em Pronto.' : 'Também dá para voltar ao lugar padrão escolhendo um lado abaixo.'}</small></div>
-  ${sel('corner', 'Lado do painel', 'Lugar padrão na tela.', [['left', 'Esquerda'], ['right', 'Direita']])}
+  ${sel('corner', 'Lado do painel', 'Lugar padrão na tela.', s.layout === 'row' ? [['left', 'Em cima, à esquerda'], ['right', 'Em cima, à direita']] : [['left', 'Esquerda'], ['right', 'Direita']])}
   ${displays.length > 1 ? sel('display', 'Monitor', 'Em qual tela o painel aparece.', displays.map(d => [d.id, d.name])) : ''}
   ${sel('scale', 'Tamanho do painel', 'Aumente se estiver difícil de ler.', [[0.8, 'Pequeno'], [1, 'Normal'], [1.2, 'Grande'], [1.5, 'Muito grande']])}
   ${sel('opacity', 'Fundo do painel', 'Quanto o jogo aparece por trás.', [[0.3, 'Bem transparente'], [0.6, 'Transparente'], [0.84, 'Normal'], [1, 'Sólido']])}
+  ${sel('layout', 'Formato do painel', 'Deitado é uma barra fina em cima. Em pé é uma coluna de cartões.', [['row', 'Barra deitada'], ['column', 'Coluna em pé']])}
   ${sel('style', 'Estilo do painel', 'O quanto aparece de uma vez.', [['min', 'Mínimo'], ['cards', 'Cartões'], ['full', 'Completo']])}
   ${sel('tipsAt', 'Onde ficam as dicas', 'Separadas, cada parte pode ser movida para um canto.', [['panel', 'Junto do painel'], ['split', 'Em outro painel'], ['strip', 'Faixa no topo da tela']])}
   ${chk('smart', 'Aparecer só na hora certa', 'Mostra com dica nova, lembrete ou enquanto você renasce. No resto do tempo, some.')}

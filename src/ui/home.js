@@ -10,14 +10,55 @@ function playerCard(p) {
   const id = S.face && S.face.id, t = p.rank ? p.rank.tier.toLowerCase() : 'none', g = p.progress, top = g && g.champions.slice(0, 3), all = p.matches.filter(m => !m.remake).slice(0, 20), w = all.filter(m => m.win).length
   return `<div class="pcard" data-elo="${esc(t)}">${id && champ(id) ? `<img class="art" src="${esc(artOf(id))}" alt="">` : ''}<div class="in"><div class="em">${emblem(p.rank)}</div><h1>${esc(p.name)} <small>#${esc(p.tag)}</small></h1><p>${esc(rankText(p.rank))}</p>${p.rank && g && g.next !== null ? bar(100 - g.next, 100) : ''}<div class="st"><span><b class="num">${esc(p.level)}</b><small>Nível</small></span>${all.length ? `<span><b class="num">${Math.round(w / all.length * 100)}%</b><small>nas últimas ${all.length}</small></span><span><b class="num">${n1(all.reduce((t, m) => t + m.k + m.a, 0) / Math.max(1, all.reduce((t, m) => t + m.d, 0)))}</b><small>KDA</small></span>` : ''}</div>${top && top.length ? `<div class="tops">${top.map(x => img(champ(x.key))).join('')}</div>` : ''}</div></div>`
 }
+// Quais skins são suas e o preço das outras, lidos do LoL aberto.
+const shelf = {}
+function loadShelf(id) {
+  const k = shelf[id]
+  if (!S.connected || (k && (k.busy || Date.now() - k.at < 12e4))) return
+  shelf[id] = { ...k, busy: true, at: Date.now() }
+  call('skins', id).then(l => { shelf[id] = { at: Date.now(), list: l } }).catch(() => { shelf[id] = { ...k, at: Date.now(), error: true } }).then(draw)
+}
 function skinsPage(id) {
   const d = more.info[id]
   if (!d) { loadInfo(id); return skel(4) }
   if (d.error) return empty('Não consegui abrir as skins', 'Confira a internet e abra de novo.')
   if (!d.skins) return skel(4)
-  const now = S.settings.skins[id] || 0
-  return `<section><h2>Skins de ${esc(nameOf(id))}</h2><p class="dim">Clique em uma para usar no fundo, no cartão e no perfil. Muda só o Nexo, não o jogo.</p><div class="skins">${d.skins.map(k => `<button class="${k.num === now ? 'on' : ''}" data-skin="${k.num}" aria-pressed="${k.num === now}"><img src="${esc(cardOf(id, k.num))}" loading="lazy" alt=""><span>${esc(k.name)}</span></button>`).join('')}</div></section>`
+  loadShelf(id)
+  const now = S.settings.skins[id] || 0, own = shelf[id] && shelf[id].list, of = k => own && k.num ? own[k.num] || { owned: false, price: null } : null
+  const mine = own ? d.skins.filter(k => k.num && of(k).owned).length : 0
+  const tag = o => o.price === undefined ? 'Preço indisponível' : o.price ? `${o.price.was ? `<s>${o.price.was.toLocaleString('pt-BR')}</s> ` : ''}${o.price.rp.toLocaleString('pt-BR')} RP` : 'Fora da loja'
+  const note = own ? `Você tem ${mine} de ${d.skins.length - 1}. As outras aparecem em cinza, com o preço da loja.` : !S.connected ? 'Abra o LoL para ver quais são suas e o preço das outras.' : shelf[id] && shelf[id].error ? 'O LoL não informou suas skins agora.' : 'Conferindo suas skins no LoL…'
+  return `<section><h2>Skins de ${esc(nameOf(id))}</h2><p>${note}</p><p class="dim">Clique em uma para usar no fundo, no cartão e no perfil. Muda só o Nexo, não o jogo.</p><div class="skins">${d.skins.map(k => { const o = of(k), no = o && !o.owned; return `<button class="${k.num === now ? 'on' : ''} ${no ? 'no' : ''}" data-skin="${k.num}" aria-pressed="${k.num === now}"><img src="${esc(cardOf(id, k.num))}" loading="lazy" alt="">${no ? `<i>${ic('lock')}</i>` : ''}<span>${esc(k.name)}${no ? `<small class="num">${tag(o)}</small>` : ''}</span></button>` }).join('')}</div></section>`
 }
+// Escolha do campeão: o clique marca no LoL; Confirmar trava.
+const choose = { q: '', pos: '', busy: false }
+const canPick = id => !!(S.select && S.select.pick && !S.select.locked && (!Array.isArray(S.select.can) || !S.select.can.length || S.select.can.includes(id)))
+function pickList() {
+  const l = Object.values(C.champions).filter(c => canPick(c.id) && norm(c.name).includes(norm(choose.q)) && (!choose.pos || (numbers && numbers[c.id] && numbers[c.id].position === choose.pos))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name))
+  return l.map(c => `<button class="${S.select.championId === c.id ? 'on' : ''}" data-pick="${c.id}" aria-pressed="${S.select.championId === c.id}"><img src="${esc(c.img)}" loading="lazy" alt=""><span>${esc(c.name)}</span></button>`).join('') || '<p class="dim">Nenhum campeão disponível com esse filtro.</p>'
+}
+function pickView() {
+  const s = S.select
+  if (!s || !s.pick || s.locked) return ''
+  loadNumbers()
+  const c = champ(s.championId), one = S.settings.oneClick
+  return `<section class="gap picker"><div class="ph"><h2>Escolha seu campeão</h2><span class="${s.pick.now ? 'good' : 'dim'}">${s.pick.now ? 'É a sua vez' : s.pick.banning ? 'Fase de banimentos: marque quem você quer jogar' : 'Ainda não é a sua vez: o clique só marca'}</span><input type="search" id="pq" placeholder="Buscar campeão" aria-label="Buscar para escolher" value="${esc(choose.q)}"></div>
+  <div class="tabs"><button class="plain ${choose.pos ? '' : 'on'}" data-ppos="">Todos</button>${roleTabs(choose.pos, 'ppos', {})}</div><div class="pgrid" id="pgrid">${pickList()}</div>
+  <div class="pf">${c ? img(c) : ''}<span>${c ? `<b>${esc(c.name)}</b> marcado no LoL` : one ? 'Clique em um campeão para escolher.' : 'Clique em um campeão para marcar no LoL.'}</span><button class="primary" data-lock ${c && s.pick.now && !choose.busy ? '' : 'disabled'}>Confirmar${c ? ' ' + esc(c.name) : ''}</button></div></section>`
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-pick],[data-ppos],[data-lock]')
+  if (!b || choose.busy) return
+  const d = b.dataset
+  if ('ppos' in d) { choose.pos = d.ppos; return draw() }
+  const id = 'lock' in d ? S.select && S.select.championId : Number(d.pick), lock = 'lock' in d || (S.settings.oneClick && !!(S.select && S.select.pick && S.select.pick.now))
+  if (!id) return
+  choose.busy = true
+  try { await call('pick', { id, lock }); toast(lock ? `${nameOf(id)} confirmado no LoL.` : `${nameOf(id)} marcado no LoL.`) } catch (err) { toast(err.message) }
+  choose.busy = false; draw()
+})
+document.addEventListener('input', e => { if (e.target.id === 'pq') { choose.q = e.target.value; $('#pgrid').innerHTML = pickList() } })
+document.addEventListener('keydown', e => { if (e.target.id === 'pq' && e.key === 'Enter') { const b = $('#pgrid button'); if (b) b.click() } })
 const challengeView = c => c ? `<section class="chal wide"><h2>${ic('target')}Desafio da próxima partida</h2><p><b>${esc(c.text)}</b></p>${c.last ? `<p class="${c.last.done ? 'good' : 'dim'}">${ic(c.last.done ? 'circle-check' : 'circle', 's')}Na última: ${esc(c.last.text.toLowerCase())}. ${c.last.done ? 'Cumprido.' : 'Não deu desta vez.'}</p>` : ''}</section>` : ''
 function patternsView(x) {
   if (!x) return ''
