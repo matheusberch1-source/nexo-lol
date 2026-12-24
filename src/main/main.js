@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, screen, dialog, Tray, Menu, nativeImage, shell } = require('electron')
+const { app, BrowserWindow, ipcMain, globalShortcut, screen, dialog, Tray, Menu, nativeImage, shell, clipboard, ClipboardItem } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
 const L = require('./logic')
@@ -15,12 +15,19 @@ const UPDATE_URL = (!app.isPackaged && process.env.NEXO_UPDATE) || 'https://raw.
 
 const bool = v => typeof v === 'boolean', oneOf = (...l) => v => l.includes(v), range = (a, b) => v => typeof v === 'number' && v >= a && v <= b
 const isKey = v => typeof v === 'string' && /^((Ctrl|Alt|Shift)\+){1,3}([A-Z0-9]|F([1-9]|1[0-2]))$|^F([1-9]|1[0-2])$/.test(v)
+// Blocos do painel e em quais estilos cada um aparece.
+const BLOCKS = ['me', 'farm', 'tip', 'strong', 'gold', 'items', 'objectives', 'skills', 'map', 'chart']
+const isOrder = v => Array.isArray(v) && v.length === BLOCKS.length && BLOCKS.every(b => v.includes(b))
+const isSpot = v => v === null || (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite))
+const isSkins = v => !!v && typeof v === 'object' && !Array.isArray(v) && Object.entries(v).length <= 400 && Object.entries(v).every(([k, n]) => /^\d+$/.test(k) && Number.isInteger(n) && n >= 0 && n < 1000)
 const SETTINGS = {
+  style: ['cards', oneOf('min', 'cards', 'full')], tipsAt: ['panel', oneOf('panel', 'split', 'strip')], tipSpot: [null, isSpot], smart: [false, bool], bigDead: [true, bool], order: [BLOCKS, isOrder], byRole: [true, bool], autoScale: [true, bool],
+  tipLevel: ['normal', oneOf('new', 'normal', 'pro')], autoGoal: [true, bool], farmLook: ['ring', oneOf('ring', 'bar')], objRemind: [true, bool], follow: [true, bool], showGold: [true, bool], showObjectives: [true, bool], showMap: [true, bool], showChart: [true, bool], skins: [{}, isSkins], drift: [true, bool],
   autoImport: [false, bool], flashKey: ['F', oneOf('D', 'F')], playerRanks: [false, bool], favs: [[], v => Array.isArray(v) && v.length <= 200 && v.every(Number.isInteger)],
   tier: ['emerald_plus', oneOf('all', 'gold_plus', 'platinum_plus', 'emerald_plus', 'diamond_plus', 'master_plus')],
   csEarly: [6, range(3, 12)], csGoal: [7, range(3, 12)], csLate: [7, range(3, 12)],
-  overlay: [true, bool], corner: ['left', oneOf('left', 'right')], display: ['', v => typeof v === 'string'], spot: [null, v => v === null || (Array.isArray(v) && v.length === 2 && v.every(Number.isFinite))],
-  scale: [1, range(0.7, 1.6)], opacity: [0.84, range(0.2, 1)], mini: [false, bool], showItems: [true, bool], showExtra: [true, bool], showSkills: [true, bool], showNumbers: [true, bool], hold: [false, bool],
+  overlay: [true, bool], corner: ['left', oneOf('left', 'right')], display: ['', v => typeof v === 'string'], spot: [null, isSpot],
+  scale: [1, range(0.7, 1.6)], opacity: [0.84, range(0.2, 1)], showItems: [true, bool], showExtra: [true, bool], showSkills: [true, bool], showNumbers: [true, bool], hold: [false, bool],
   keyHide: ['Ctrl+Shift+X', isKey], keyCycle: ['Ctrl+Shift+C', isKey], keyHold: ['Ctrl+Shift+Z', isKey],
   theme: ['dark', oneOf('dark', 'light')], accent: ['verde', oneOf('verde', 'dourado', 'roxo', 'vermelho', 'azul')], font: [1, range(1, 1.5)], anim: [true, bool], art: [true, bool],
   tray: [true, bool], startup: [false, bool], popup: [true, bool], recap: [true, bool], region: ['global', oneOf('global', 'br', 'na', 'euw', 'kr', 'lan', 'las', 'jp', 'vn')], light: [false, bool], showTips: [true, bool], showStrong: [true, bool], remind: ['calm', oneOf('off', 'calm', 'normal')], remindSound: [false, bool], champTheme: [false, bool], welcomed: [false, bool]
@@ -32,18 +39,18 @@ let settings = { ...DEFAULTS }
 const saveSettings = () => fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2))
 
 const client = new Client(() => settings.folder)
-let stats, catalog, win, overlay, tray = null
+let stats, catalog, win, overlay, aside = null, tray = null
 let overlayHidden = false, holdUntil = 0, quitting = false
 const store = name => ({
   file: path.join(app.getPath('userData'), name + '.json'), data: null,
   get() { if (!this.data) { try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.data = {} } } return this.data },
   save() { fs.writeFileSync(this.file, JSON.stringify(this.data)) }
 })
-let mine, history, elo, bought, notes, trails, last
+let mine, history, elo, bought, notes, trails, last, reports
 const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], notes: {}, matchups: [], foes: null, face: null, version: global.nexo.version, update: null }
 
 const send = () => {
-  for (const w of [win, overlay]) {
+  for (const w of [win, overlay, aside]) {
     if (!w || w.isDestroyed() || (settings.light && w === win && !win.isVisible())) continue
     w.webContents.send('state', state)
   }
@@ -90,12 +97,12 @@ async function importBuild({ build, rune = 0 }) {
   return out
 }
 
-let buildKey = null
+let buildKey = null, pinned = false // pinned: você trocou a opção pela tecla
 async function follow(championId, position, mode, locked) {
   if (!championId || !mode) { buildKey = null; state.build = null; state.buildError = null; return }
   const key = `${championId}:${position}:${mode}:${settings.tier}`
   if (key !== buildKey) {
-    buildKey = key; state.cycle = 0; state.build = null; state.buildError = null; state.imported = null; send()
+    buildKey = key; state.cycle = 0; pinned = false; state.build = null; state.buildError = null; state.imported = null; send()
     try {
       const b = await getBuild({ championId, position, mode })
       if (buildKey === key) state.build = b
@@ -167,7 +174,7 @@ async function readRank(me) {
 // Compras: o Nexo anota os itens que aparecem na sua bolsa durante a partida.
 let game = { id: null, bag: null, buys: [] }
 function noteBuys(me, time) {
-  if (time < game.time) game = { id: game.id, bag: null, buys: [] }
+  if (time < game.time) game = { id: game.id, bag: null, buys: [], report: null }
   game.time = time
   const bag = {}
   for (const i of me.items || []) bag[i.itemID] = (bag[i.itemID] || 0) + (i.count || 1)
@@ -176,6 +183,11 @@ function noteBuys(me, time) {
   game.bag = bag
 }
 async function matchEnded(id) {
+  if (game.report) {
+    const all = reports.get(); all[id] = game.report
+    for (const k of Object.keys(all).slice(0, -300)) delete all[k]
+    reports.save()
+  }
   if (game.buys.length) {
     const all = bought.get(); all[id] = game.buys
     for (const k of Object.keys(all).slice(0, -200)) delete all[k]
@@ -232,20 +244,44 @@ async function advise(sel, mode) {
   } catch { /* sem estatísticas: fica só o que veio do LoL */ }
 }
 
-// Guarda quando a pontuação de visão do jogador subiu pela última vez.
-let sight = { score: -1, at: 0 }
+// O que o Nexo acompanha durante a partida atual.
+const newRun = () => ({ time: 0, score: -1, sightAt: 0, points: [], cs10: null, key: '', keyAt: 0 })
+let run = newRun()
+const details = new Map()
+function detail(c) {
+  if (!c) return null
+  if (!details.has(c.id)) { details.set(c.id, null); catalog.champion(c.id).then(d => details.set(c.id, d)).catch(() => setTimeout(() => details.delete(c.id), 60e3)) }
+  return details.get(c.id)
+}
 function coachNow(data, me, champ, mode) {
-  const time = data.gameData.gameTime, cat = catalog.data, s = me.scores, score = Math.floor(s.wardScore || 0)
-  if (score > sight.score || time < sight.at) sight = { score, at: time }
-  const line = mode === 'ranked' && !state.live.support ? K.farm(s.creepScore, time, settings) : null
+  const time = data.gameData.gameTime, cat = catalog.data, s = me.scores, score = Math.floor(s.wardScore || 0), lv = state.live, rift = mode === 'ranked'
+  if (time < run.time - 5) run = newRun()
+  if (score > run.score) { run.score = score; run.sightAt = time }
+  const role = L.toPosition(me.position) || (state.build && state.build.position), goals = K.goalsFor(champ ? champ.id : 0, recent, settings), prev = run.points[run.points.length - 1]
+  if (!prev || time - prev.t >= 15) run.points.push({ t: Math.round(time), cs: s.creepScore })
+  if (run.cs10 === null && run.time > 0 && run.time < 600 && time >= 600) run.cs10 = s.creepScore
+  run.time = time
   const find = p => { const k = String(p.rawChampionName || '').split('_').pop().toLowerCase(); return Object.values(cat.champions).find(c => c.key.toLowerCase() === k || c.name === p.championName) }
-  const enemies = data.allPlayers.filter(p => p.team && me.team && p.team !== me.team).map(p => ({ champ: find(p), k: (p.scores || {}).kills || 0, d: (p.scores || {}).deaths || 0, a: (p.scores || {}).assists || 0 }))
-  Object.assign(state.live, {
-    farm: line, vision: mode === 'ranked' ? score : null,
-    tip: settings.showTips ? K.tip({ me, gold: data.activePlayer.currentGold || 0, time, mode, blind: time - sight.at, line }) : null,
-    strong: settings.showStrong && ['ranked', 'aram'].includes(mode) ? K.strong(enemies, champ, cat.items, (me.items || []).map(i => i.itemID)) : null
+  const enemies = data.allPlayers.filter(p => p.team && me.team && p.team !== me.team).map(p => { const x = p.scores || {}; return { champ: find(p), position: p.position, k: x.kills || 0, d: x.deaths || 0, a: x.assists || 0, cs: x.creepScore || 0, items: p.items || [] } })
+  const line = rift && role !== 'support' ? K.farm(s.creepScore, time, goals) : null
+  const foe = rift && me.position ? enemies.find(e => e.champ && e.position === me.position) : null
+  const gold = data.activePlayer.currentGold || 0, bag = K.bagOf(me.items), b = state.build && champ && state.build.championId === champ.id ? state.build : null
+  const option = b ? (settings.follow && !pinned ? K.closest(b, cat.items, bag, state.cycle) : state.cycle) : 0
+  const obj = rift ? K.objectives(data, me) : null, lead = s.kills + s.assists / 2 - s.deaths + (foe && line ? (s.creepScore - foe.cs) / 15 : 0)
+  const own = detail(champ), other = foe && detail(foe.champ), vs = K.against(enemies, champ, b, cat.items, bag)
+  const tip = K.tip({ me, gold, time, mode, blind: time - run.sightAt, line, level: settings.tipLevel, obj, objRemind: settings.objRemind, lead, champ: champ && { name: champ.name, tag: champ.tags[0], tips: own && own.tips }, foe: foe && { name: foe.champ.name, tag: foe.champ.tags[0], against: other && other.against } })
+  const key = tip ? tip.kind + tip.text.replace(/[\d.]+/g, '') : ''
+  if (key !== run.key) { run.key = key; run.keyAt = Date.now() }
+  if (rift) game.report = { goal: goals.csGoal, cs10: run.cs10, need10: Math.round(goals.csEarly * 10) }
+  Object.assign(lv, {
+    id: champ ? champ.id : null, level: me.level || data.activePlayer.level || 1, gold: Math.floor(gold), role, mode, bag: Object.keys(bag).map(Number), option,
+    farm: line, csGoal: goalAtNow(goals, time), autoGoal: goals.auto, pace: line ? K.pace(run.points, time, s.creepScore) : null, ten: line && role !== 'jungle' ? K.tenMinutes(time, s.creepScore, goals, run.cs10) : null,
+    rival: foe ? { id: foe.champ.id, name: foe.champ.name, cs: foe.cs, diff: s.creepScore - foe.cs } : null, chart: line && run.points.length > 3 ? { points: run.points.filter((_, i) => i % Math.ceil(run.points.length / 60) === 0).map(p => [p.t, p.cs]), goals: run.points.filter((_, i) => i % Math.ceil(run.points.length / 60) === 0).map(p => [p.t, K.farm(0, p.t, goals).need]) } : null,
+    vision: rift ? score : null, visionGoal: rift ? K.visionGoal(role, time) : null, dead: me.isDead ? Math.max(0, Math.ceil(me.respawnTimer || 0)) : null,
+    tip, tipAt: run.keyAt, next: K.nextItem(b, option, cat.items, bag, gold), strong: vs.strong, team: vs.team, objectives: obj
   })
 }
+const goalAtNow = (g, time) => L.goalAt(g, time / 60)
 
 let selectMode = null, lastSelection = null
 async function loadPlayers() {
@@ -318,7 +354,7 @@ async function tick() {
     }
     if (!settings.playerRanks) state.players = null
     else if (!state.players && phase === 'InProgress') { try { state.players = await loadPlayers() } catch { /* tenta de novo depois */ } }
-  } else state.live = null
+  } else { state.live = null; if (phase !== 'InProgress' && phase !== 'Reconnect' && phase !== null) run = newRun() }
   if (!['ChampSelect', 'InProgress', 'GameStart', 'Reconnect'].includes(phase) && !state.live) { buildKey = null; state.build = null; state.buildError = null; state.imported = null; lastSelection = null; state.foes = null }
   placeOverlay()
   send()
@@ -350,6 +386,20 @@ function popUp() {
   win.showInactive(); win.moveTop()
 }
 const openMain = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); send() }
+// Sessão separada: o tamanho do texto da janela não pode mudar o do painel.
+function panelWindow(hash) {
+  const w = new BrowserWindow({ width: 290, height: 700, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: hash ? 'Nexo, dicas na partida' : 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
+  w.setIgnoreMouseEvents(!state.moving); w.setAlwaysOnTop(true, 'screen-saver')
+  w.loadFile(path.join(__dirname, '../ui/overlay.html'), hash ? { hash } : undefined)
+  lockdown(w)
+  return w
+}
+// As dicas ganham uma janela própria só quando ficam separadas ou na faixa do topo.
+function wantAside() {
+  const on = settings.tipsAt !== 'panel'
+  if (on && !aside) aside = panelWindow('dicas')
+  if (!on && aside) { const w = aside; aside = null; w.destroy() }
+}
 function createWindows() {
   const icon = nativeImage.createFromDataURL(ICON)
   win = new BrowserWindow({ width: 1280, height: 820, minWidth: 960, minHeight: 620, show: false, backgroundColor: settings.theme === 'light' ? '#f2f4f8' : '#0b0d12', autoHideMenuBar: true, titleBarStyle: 'hidden', titleBarOverlay: barLook(), title: 'Nexo', icon, webPreferences: web })
@@ -357,12 +407,8 @@ function createWindows() {
   win.loadFile(path.join(__dirname, '../ui/index.html'))
   win.on('close', e => { if (tray && settings.tray && !quitting) { e.preventDefault(); win.hide() } })
   win.on('closed', () => app.quit())
-  // Sessão separada: o tamanho do texto da janela não pode mudar o do painel.
-  overlay = new BrowserWindow({ width: 290, height: 660, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
-  overlay.setIgnoreMouseEvents(true)
-  overlay.setAlwaysOnTop(true, 'screen-saver')
-  overlay.loadFile(path.join(__dirname, '../ui/overlay.html'))
-  lockdown(win); lockdown(overlay)
+  overlay = panelWindow('')
+  lockdown(win)
   try {
     tray = new Tray(icon.resize({ width: 16, height: 16 }))
     tray.setToolTip('Nexo')
@@ -371,34 +417,55 @@ function createWindows() {
   } catch { tray = null }
 }
 
+// O atalho da área de trabalho aponta para nexo.ico na pasta instalada; a atualização troca esse arquivo pelo logo atual.
+function freshIcon() {
+  const f = path.join(app.getAppPath(), 'nexo.ico')
+  if (process.platform !== 'win32') return
+  try {
+    const png = Buffer.from(ICON.split(',')[1], 'base64'), h = Buffer.alloc(22)
+    h.writeUInt16LE(1, 2); h.writeUInt16LE(1, 4); h.writeUInt16LE(1, 10); h.writeUInt16LE(32, 12); h.writeUInt32LE(png.length, 14); h.writeUInt32LE(22, 18)
+    const ico = Buffer.concat([h, png])
+    if (fs.existsSync(f) && !fs.readFileSync(f).equals(ico)) fs.writeFileSync(f, ico)
+  } catch { /* pasta protegida: fica o ícone antigo */ }
+}
 const display = () => screen.getAllDisplays().find(d => String(d.id) === settings.display) || screen.getPrimaryDisplay()
-function placeOverlay() {
-  if (!overlay || overlay.isDestroyed()) return
-  const wanted = settings.hold ? Date.now() < holdUntil : !overlayHidden
-  const show = state.moving || (settings.overlay && wanted && !!state.live)
-  if (!show) { if (overlay.isVisible()) overlay.hide(); return }
-  if (!state.moving || !overlay.isVisible()) {
-    const { bounds: b } = display()
-    const w = Math.round(290 * settings.scale), h = Math.min(b.height, Math.round(660 * settings.scale))
-    const [x, y] = settings.spot || [settings.corner === 'left' ? 12 : b.width - w - 12, Math.round(b.height * 0.16)]
-    overlay.setBounds({ x: b.x + Math.max(0, Math.min(Math.round(x), b.width - w)), y: b.y + Math.max(0, Math.min(Math.round(y), settings.spot ? b.height - 60 : b.height - h)), width: w, height: h })
-    overlay.webContents.setZoomFactor(settings.scale)
+const fit = b => settings.scale * (settings.autoScale ? Math.max(0.8, Math.min(1.6, b.height / 1080)) : 1)
+// "Só na hora certa": dica nova, lembrete, base com ouro ou enquanto você renasce.
+const timely = l => l.dead != null || !!l.remind || Date.now() - (l.tipAt || 0) < 12000
+function placeWindow(w, on, box, spot) {
+  if (!w || w.isDestroyed()) return
+  if (!on) { if (w.isVisible()) w.hide(); return }
+  if (!state.moving || !w.isVisible()) {
+    const { bounds: b } = display(), k = fit(b), [x, y, wide, tall] = box(b, k), at = spot || [x, y]
+    const top = Math.max(0, Math.min(Math.round(at[1]), b.height - 60))
+    w.setBounds({ x: b.x + Math.max(0, Math.min(Math.round(at[0]), b.width - wide)), y: b.y + top, width: wide, height: Math.min(tall, b.height - top) })
+    w.webContents.setZoomFactor(k)
   }
-  if (!overlay.isVisible()) overlay.showInactive()
+  if (!w.isVisible()) w.showInactive()
+}
+function placeOverlay() {
+  const wanted = settings.hold ? Date.now() < holdUntil : !overlayHidden
+  const on = state.moving || (settings.overlay && wanted && !!state.live && (!settings.smart || settings.hold || timely(state.live)))
+  const big = state.live && state.live.dead != null && settings.bigDead && settings.tipsAt !== 'strip'
+  // O completo e o painel grande usam duas colunas.
+  const wide = k => Math.round((big || settings.style === 'full' ? 580 : 290) * k), slim = k => Math.round(290 * k), left = settings.corner === 'left'
+  placeWindow(overlay, on, (b, k) => [left ? 12 : b.width - wide(k) - 12, Math.round(b.height * 0.16), wide(k), Math.round(1000 * k)], settings.spot)
+  placeWindow(aside, on, (b, k) => (settings.tipsAt === 'strip' ? [Math.round((b.width - 760 * k) / 2), 8, Math.round(760 * k), Math.round(76 * k)] : [left ? b.width - slim(k) - 12 : 12, Math.round(b.height * 0.2), slim(k), Math.round(760 * k)]), settings.tipSpot)
 }
 function movePanel(on) {
   if (!on && state.moving) {
     const o = overlay.getBounds(), d = screen.getDisplayMatching(o)
     settings.spot = [o.x - d.bounds.x, o.y - d.bounds.y]
+    if (aside) { const a = aside.getBounds(); if (screen.getDisplayMatching(a).id === d.id) settings.tipSpot = [a.x - d.bounds.x, a.y - d.bounds.y] }
     settings.display = d.id === screen.getPrimaryDisplay().id ? '' : String(d.id)
     saveSettings()
   }
   state.moving = !!on
-  overlay.setIgnoreMouseEvents(!on)
+  for (const w of [overlay, aside]) if (w) w.setIgnoreMouseEvents(!on)
   placeOverlay(); send()
 }
 
-const cycle = () => { const n = state.build ? state.build.core.length : 0; if (n) { state.cycle = (state.cycle + 1) % n; send() } }
+const cycle = () => { const n = state.build ? state.build.core.length : 0; if (n) { pinned = true; state.cycle = (state.cycle + 1) % n; send() } }
 // O Windows repete o atalho enquanto a tecla fica apertada; o painel some pouco depois da última repetição.
 let holdTimer
 const holding = () => { holdUntil = Date.now() + 900; placeOverlay(); clearTimeout(holdTimer); holdTimer = setTimeout(placeOverlay, 920) }
@@ -413,6 +480,9 @@ function registerKeys() {
 function applySetting(key) {
   if (KEYS.includes(key) || key === 'hold') registerKeys()
   if (key === 'corner' || key === 'display') { settings.spot = null; saveSettings() }
+  if (key === 'corner' || key === 'display' || key === 'tipsAt') { settings.tipSpot = null; saveSettings() }
+  if (key === 'tipsAt') wantAside()
+  if (key === 'follow') pinned = false
   if (key === 'favs') setFace().catch(() => {})
   if (key === 'theme') bar()
   if (key === 'font') win.webContents.setZoomFactor(settings.font)
@@ -484,7 +554,8 @@ const calls = {
     const t = await client.get(`/lol-match-history/v1/game-timelines/${Number(id)}`).catch(() => null)
     const v = G.matchView(g, t, me, history.get()[me.puuid || String(me.summonerId)] || [], bought.get()[id], settings.csGoal, L.RIFT.includes(g.queueId))
     if (!v) throw new Error('Não achei você nesta partida.')
-    return v
+    const all = history.get()[me.puuid || String(me.summonerId)] || []
+    return { ...v, followed: v.remake || !v.rift ? [] : E.followed(v, reports.get()[id], settings.csGoal), challenge: all.length && all[0].id === v.id ? E.challenge(all, settings.csGoal) : null }
   },
   async tierlist({ mode, position }) {
     const list = await stats.list(mode, settings.tier, settings.region)
@@ -494,6 +565,16 @@ const calls = {
       return s && { id: c.id, tier: s.tier_data.tier, rank: s.tier_data.rank, win: s.win_rate, pick: s.pick_rate, ban: s.ban_rate }
     }).filter(Boolean).sort((a, b) => a.rank - b.rank)
   },
+  // Vitória e nível de cada campeão na rota principal, para mostrar ao passar o mouse.
+  async numbers() {
+    return Object.fromEntries((await stats.list('ranked', settings.tier)).map(c => { const p = [...(c.positions || [])].sort((a, b) => b.stats.role_rate - a.stats.role_rate || b.stats.pick_rate - a.stats.pick_rate)[0]; return p && [c.id, { win: p.stats.win_rate, tier: p.stats.tier_data ? p.stats.tier_data.tier : null, position: L.toPosition(p.name) }] }).filter(Boolean))
+  },
+  async shareCard({ x, y, width, height }) {
+    if (![x, y, width, height].every(Number.isFinite) || width < 50 || height < 50) throw new Error('Não consegui copiar o cartão.')
+    const i = await win.webContents.capturePage({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) })
+    if (i.isEmpty()) throw new Error('Não consegui copiar o cartão.')
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([i.toPNG()], { type: 'image/png' }) })])
+  },
   async profile() {
     let h = null
     try { h = await syncHistory() } catch { /* mostra o resto mesmo sem histórico */ }
@@ -501,7 +582,7 @@ const calls = {
     const rank = await readRank(me).catch(() => null)
     const matches = h ? h.matches : history.get()[me.puuid || String(me.summonerId)] || []
     recent = matches
-    const out = { name: me.gameName, tag: me.tagLine, level: me.summonerLevel, rank, icon: me.profileIconId, elo: (elo.get()[me.puuid || String(me.summonerId)] || []).slice(-200), badges: E.badges(matches, elo.get()[me.puuid || String(me.summonerId)] || []), nemesis: E.nemesis(matches), trails: Object.keys(trails.get()).map(Number), progress: G.progress(matches, rank), total: matches.length, matches: matches.slice(0, 40), historyError: !h, tips: L.coach(matches, settings.csGoal) }
+    const out = { name: me.gameName, tag: me.tagLine, level: me.summonerLevel, rank, icon: me.profileIconId, elo: (elo.get()[me.puuid || String(me.summonerId)] || []).slice(-200), badges: E.badges(matches, elo.get()[me.puuid || String(me.summonerId)] || []), nemesis: E.nemesis(matches), patterns: E.patterns(matches, settings.csGoal), challenge: E.challenge(matches, settings.csGoal), trails: Object.keys(trails.get()).map(Number), progress: G.progress(matches, rank), total: matches.length, matches: matches.slice(0, 40), historyError: !h, tips: L.coach(matches, settings.csGoal) }
     last.get().profile = out; last.save()
     return out
   },
@@ -542,12 +623,13 @@ app.whenReady().then(async () => {
     const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'))
     for (const k of Object.keys(SETTINGS)) if (SETTINGS[k][1](saved[k])) settings[k] = saved[k]
     if (typeof saved.folder === 'string') settings.folder = saved.folder
+    if (saved.mini === true && !saved.style) settings.style = 'min'
   } catch { /* primeira abertura */ }
   catalog = new Catalog(app.getPath('userData')); stats = new Stats(app.getPath('userData')); stats.prune()
-  mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras'); notes = store('notas'); trails = store('trilhas'); last = store('perfil')
+  mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras'); notes = store('notas'); trails = store('trilhas'); last = store('perfil'); reports = store('relatos')
   state.notes = notes.get(); listMatchups()
   { const p = last.get().profile; if (p) recent = p.matches || [] }
-  createWindows()
+  createWindows(); wantAside(); freshIcon()
   registerKeys()
   const auto = () => findUpdate().catch(() => {})
   auto(); setInterval(auto, 30 * 60e3)

@@ -14,11 +14,11 @@ const mock = require('./mock')
     await win.route('https://raw.communitydragon.org/**', x => shots ? x.fulfill({ path: path.join(shots, '../pk/emblem-gold.png') }) : x.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg"/>' }))
     for (const p of [win, over]) { p.on('pageerror', e => errors.push(e.message)); p.on('console', c => c.type() === 'error' && errors.push(c.text())) }
     win.setDefaultTimeout(9000); over.setDefaultTimeout(9000)
-    const shot = async (p, n) => { if (shots) { await p.waitForTimeout(700); await p.screenshot({ path: path.join(shots, n + '.png') }) } }
+    const shot = async (p, n) => { if (shots) { await p.waitForTimeout(700); await p.screenshot({ path: path.join(shots, n + '.png'), animations: 'disabled' }) } }
     // Mostra a página inteira, inclusive o que fica abaixo da rolagem.
     const shotAll = async (p, n) => { if (!shots) return; const h = await p.evaluate(() => document.querySelector('main').scrollHeight); const s = p.viewportSize(); await app.evaluate(({ BrowserWindow }, h) => BrowserWindow.getAllWindows().find(x => x.getTitle() === 'Nexo').setContentSize(1280, h), Math.min(h, 1050)); await shot(p, n); await p.evaluate(() => { const m = document.querySelector('main'); m.scrollTop = m.scrollHeight }); await shot(p, n + 'b'); await p.evaluate(() => { document.querySelector('main').scrollTop = 0 }) }
     const visible = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().find(x => x.getTitle() === 'Nexo na partida').isVisible())
-    await win.getByRole('heading', { name: 'Bem-vindo ao Nexo' }).waitFor(); await shot(win, '0-inicio')
+    await shot(win, '00-abertura'); await win.locator('#splash').waitFor({ state: 'detached' }); await win.getByRole('heading', { name: 'Bem-vindo ao Nexo' }).waitFor(); await shot(win, '0-inicio')
     for (const b of ['Continuar', 'Continuar', 'Começar']) await win.getByRole('button', { name: b }).click()
     await win.getByText('Pronto para jogar').waitFor()
     assert.equal(await visible(), false)
@@ -67,7 +67,7 @@ const mock = require('./mock')
     assert.equal(w.pages.filter(p => p.name.startsWith('Nexo')).length, 1, 'reaproveita a própria página')
 
     w.phase = 'InProgress'
-    w.live = { gameData: { gameTime: 754, gameMode: 'CLASSIC' }, activePlayer: { riotId: 'Eu#BR1', level: 8, currentGold: 1310, abilities: { Q: { abilityLevel: 4 }, W: { abilityLevel: 1 }, E: { abilityLevel: 1 }, R: { abilityLevel: 1 } } }, allPlayers: [{ riotId: 'Eu#BR1', championName: 'Ahri', rawChampionName: 'game_character_displayname_Ahri', position: 'MIDDLE', level: 8, items: [{ itemID: 1036, count: 1 }], scores: { kills: 4, deaths: 1, assists: 3, creepScore: 82, wardScore: 6 }, team: 'ORDER' }, ...[['Ahri', 'Ahri'], ['Darius', 'Darius'], ['Lux', 'Lux']].map(([k, n], i) => ({ riotId: `Rival${i}#BR1`, championName: n, rawChampionName: 'game_character_displayname_' + k, team: 'CHAOS', items: [], scores: k === 'Darius' ? { kills: 7, deaths: 1, assists: 2, creepScore: 90 } : {} }))] }
+    w.live = { gameData: { gameTime: 754, gameMode: 'CLASSIC' }, activePlayer: { riotId: 'Eu#BR1', level: 8, currentGold: 1310, abilities: { Q: { abilityLevel: 4 }, W: { abilityLevel: 1 }, E: { abilityLevel: 1 }, R: { abilityLevel: 1 } } }, allPlayers: [{ riotId: 'Eu#BR1', championName: 'Ahri', rawChampionName: 'game_character_displayname_Ahri', position: 'MIDDLE', isDead: false, respawnTimer: 0, level: 8, items: [{ itemID: 1036, count: 1 }], scores: { kills: 4, deaths: 1, assists: 3, creepScore: 82, wardScore: 6 }, team: 'ORDER' }, ...[['Ahri', 'Ahri'], ['Darius', 'Darius'], ['Lux', 'Lux']].map(([k, n], i) => ({ riotId: `Rival${i}#BR1`, championName: n, rawChampionName: 'game_character_displayname_' + k, team: 'CHAOS', position: ['MIDDLE', 'TOP', 'UTILITY'][i], items: [], scores: k === 'Darius' ? { kills: 7, deaths: 1, assists: 2, creepScore: 90 } : { creepScore: 95 } }))], events: { Events: [{ EventName: 'DragonKill', EventTime: 700, KillerName: 'Eu', DragonType: 'Fire' }, { EventName: 'TurretKilled', EventTime: 720, TurretKilled: 'Turret_T2_L_03_A' }] } }
     await win.getByRole('button', { name: 'Início' }).click()
     await over.getByText('4/1/3').waitFor()
     assert.equal(await win.getByText('Time azul').count(), 0, 'elo dos jogadores vem desligado')
@@ -76,23 +76,29 @@ const mock = require('./mock')
     await win.getByRole('button', { name: 'Início' }).click()
     await win.getByRole('heading', { name: 'Time azul' }).waitFor()
     await win.getByText('Nome oculto').waitFor()
-    await over.getByText('Opção 2').waitFor()
+    await over.getByText('Opção 2').waitFor(); await over.locator('.b-me .pt img').waitFor(); await over.locator('.ring').waitFor(); await over.getByText('contra Ahri').first().waitFor(); await over.getByText('Seus dragões: Infernal').waitFor(); await over.locator('.next').waitFor()
     assert.equal(await visible(), true)
     await win.getByRole('button', { name: 'Ajustes' }).click()
     await win.getByRole('button', { name: 'Painel na partida' }).click(); await shot(win, '5b-painel')
     await win.locator('[data-key=keyCycle]').click(); await win.keyboard.press('Control+Shift+X'); await win.getByText('já é usado em outra').waitFor()
     await win.locator('[data-key=keyCycle]').click(); await win.keyboard.press('Alt+F9'); await win.locator('[data-key=keyCycle]', { hasText: 'Alt+F9' }).waitFor()
-    await win.getByLabel('Painel mini').check(); await over.getByText('Opção 2').waitFor({ state: 'detached' }); await win.getByLabel('Painel mini').uncheck()
+    await win.getByLabel('Estilo do painel').selectOption('min'); await over.getByText('Opção 2').waitFor({ state: 'detached' }); await shot(over, '3a-minimo')
+    await win.getByLabel('Estilo do painel').selectOption('full'); await over.locator('.b-map').waitFor(); await over.waitForTimeout(300); assert.ok(await over.evaluate(() => document.getElementById('o').scrollHeight <= innerHeight), 'completo cabe na janela'); await shot(over, '3b-completo'); await win.getByLabel('Estilo do painel').selectOption('cards')
+    for (const [v, n] of [['strip', '3c-faixa'], ['split', '3d-dicas']]) { await win.getByLabel('Onde ficam as dicas').selectOption(v); let side; while (!(side = by('#dicas'))) await win.waitForTimeout(100); await side.locator(v === 'strip' ? '.strip .t' : '.b-tip').waitFor(); assert.equal(await over.locator('.b-tip').count(), 0); await shot(side, n) }
+    await win.getByLabel('Onde ficam as dicas').selectOption('panel'); await over.locator('.b-tip').waitFor(); while (by('#dicas')) await win.waitForTimeout(100)
+    await win.getByRole('button', { name: 'Blocos e ordem' }).click(); await win.locator('[data-down=me]').click(); await over.waitForFunction(() => document.querySelector('#o .b').dataset.b === 'farm'); await win.locator('[data-block=me]').dragTo(win.locator('[data-block=farm]'), { targetPosition: { x: 40, y: 3 } }); await over.waitForFunction(() => document.querySelector('#o .b').dataset.b === 'me'); await shot(win, '5c-blocos')
+    await win.getByRole('button', { name: 'Dicas e metas' }).click(); await win.getByLabel('Nível das dicas').selectOption('new'); await shot(win, '5d-dicas'); await win.getByLabel('Nível das dicas').selectOption('normal'); await win.getByRole('button', { name: 'Painel na partida' }).click()
     await win.getByRole('button', { name: 'Mover com o mouse' }).click(); await over.getByText('Arraste para mover').waitFor(); await win.getByRole('button', { name: 'Pronto, guardar' }).click()
     await win.getByLabel('Mostrar só com a tecla').check(); await win.waitForTimeout(300); assert.equal(await visible(), false); await win.getByLabel('Mostrar só com a tecla').uncheck()
     await win.getByRole('button', { name: 'Aparência' }).click(); await win.getByLabel('Tema').selectOption('light'); await shot(win, '7-claro'); await win.getByLabel('Tema').selectOption('dark'); await win.getByLabel('Cor do seu campeão').check(); await win.waitForTimeout(300); if (process.env.NEXO_REAL_DDRAGON) assert.equal(await win.evaluate(() => document.documentElement.dataset.own), 'on'); await shot(win, '7b-cor'); await win.getByLabel('Cor do seu campeão').uncheck()
     await win.getByRole('button', { name: 'Início' }).click()
     await win.getByRole('heading', { name: 'Time inimigo', exact: true }).waitFor(); await win.getByText('Cuidado com o encanto').waitFor()
-    await shot(win, '2-partida'); w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 961 } }; await over.getByText('Falta sentinela').waitFor(); await over.getByText('Darius está forte').waitFor(); await over.getByText('faltam 30').waitFor(); await over.locator('.tip').waitFor(); assert.ok(await over.evaluate(() => document.getElementById('o').offsetHeight) <= 660); await shot(over, '3-painel')
+    await shot(win, '2-partida'); w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 961 } }; await over.getByText('Falta sentinela').waitFor(); await over.getByText('Darius está forte').waitFor(); await over.getByText('faltam 30').waitFor(); await over.locator('.b-tip').waitFor(); assert.ok(await over.evaluate(() => document.getElementById('o').scrollHeight <= innerHeight)); await shot(over, '3-painel')
+    const calm = w.live; w.live = { ...calm, allPlayers: [{ ...calm.allPlayers[0], isDead: true, respawnTimer: 21.4 }, ...calm.allPlayers.slice(1)] }; await over.locator('.back').waitFor(); await over.locator('.b-map').waitFor(); await over.waitForTimeout(400); assert.ok(await over.evaluate(() => document.getElementById('o').scrollHeight <= innerHeight)); await shot(over, '3e-morto'); w.live = calm
 
     w.live = { ...w.live, gameData: { ...w.live.gameData, gameTime: 990 }, allPlayers: [{ ...w.live.allPlayers[0], items: [{ itemID: 1036, count: 1 }, { itemID: 3142, count: 1 }] }] }; await win.waitForTimeout(1500)
     w.finished = true; w.live = null; w.phase = 'EndOfGame'; w.session = null
-    await win.getByText('Nota da partida').waitFor(); await win.getByText('Vantagem de ouro do seu time').waitFor(); await win.getByRole('heading', { name: 'Onde você morreu' }).waitFor()
+    await win.getByText('Nota da partida').waitFor(); await win.getByRole('heading', { name: 'Você seguiu as dicas?' }).waitFor(); await win.getByRole('heading', { name: 'Vitória' }).waitFor(); assert.equal(await win.locator('#bg').getAttribute('data-result'), 'win'); await win.getByText('Vantagem de ouro do seu time').waitFor(); await win.getByRole('heading', { name: 'Onde você morreu' }).waitFor()
     await win.getByText('Você contra').waitFor(); assert.ok(await win.locator('.buys img').count() >= 2, 'linha do tempo das compras')
     await win.locator('.chart').hover(); await win.getByText(/min: .* de ouro/).waitFor(); await shotAll(win, '9-pos-jogo')
     w.phase = 'Lobby'; await win.getByRole('button', { name: 'Início' }).click()
@@ -106,17 +112,17 @@ const mock = require('./mock')
     await win.locator('tr.click').nth(2).click()
     await win.getByRole('heading', { name: 'Mais difíceis' }).waitFor()
     await win.getByRole('button', { name: 'Perfil', exact: true }).click()
-    await win.getByRole('heading', { name: 'Seus recordes' }).waitFor(); await win.getByRole('heading', { name: 'Conquistas' }).waitFor(); await win.getByRole('heading', { name: 'Contra quem você sofre' }).waitFor(); await win.locator('.chart').waitFor(); await shotAll(win, '6-perfil')
+    await win.getByRole('heading', { name: 'Seus recordes' }).waitFor(); await win.getByRole('heading', { name: 'O que se repete' }).waitFor(); await win.getByRole('heading', { name: 'Desafio da próxima' }).waitFor(); await win.locator('.pcard').waitFor(); await win.getByRole('button', { name: 'Copiar cartão' }).click(); await win.getByText('Cartão copiado').waitFor(); assert.ok(await app.evaluate(async ({ clipboard }) => clipboard.has('image/png')), 'imagem foi mesmo copiada'); await win.getByRole('heading', { name: 'Conquistas' }).waitFor(); await win.getByRole('heading', { name: 'Contra quem você sofre' }).waitFor(); await win.locator('.chart').waitFor(); await shotAll(win, '6-perfil')
     await win.getByRole('button', { name: 'Patch', exact: true }).click(); await win.getByRole('heading', { name: 'Quem subiu' }).waitFor(); await win.getByRole('heading', { name: 'Campeões que mudaram' }).waitFor(); await shotAll(win, '11-patch')
     await win.getByRole('button', { name: 'Aprender' }).click(); await win.getByRole('heading', { name: 'Dica do dia' }).waitFor()
     for (const [b, t] of [['Guia da rota', 'Treine primeiro'], ['Combos', 'Sequências básicas'], ['Selva', 'Limpeza completa começando no Azul'], ['Visão', 'Onde a visão mais ajuda'], ['Levas', 'Congelar']]) { await win.getByRole('button', { name: b }).click(); await win.getByText(t).first().waitFor(); await shot(win, '12-' + b.split(' ')[0]) }
     await win.getByRole('button', { name: 'Teste' }).click()
     for (let i = 0; i < 10; i++) { await win.locator('[data-answer]').first().click(); if (i === 1) await shot(win, '13-teste'); await win.locator('[data-quiznext]').click() }
     await win.getByRole('heading', { name: 'Fim do teste' }).waitFor()
-    await win.getByRole('button', { name: 'Campeões', exact: true }).click(); await win.getByRole('searchbox').fill(''); await win.getByRole('button', { name: 'Assassinos' }).click(); assert.ok(await win.locator('#grid [data-champ="238"]').count()); await shot(win, '14-campeoes')
+    await win.getByRole('button', { name: 'Campeões', exact: true }).click(); await win.getByRole('searchbox').fill(''); await win.getByRole('button', { name: 'Assassinos' }).click(); assert.ok(await win.locator('#grid [data-champ="238"]').count()); await win.locator('#grid [data-champ="103"] em').waitFor({ state: 'attached' }); await win.locator('#grid [data-champ="103"]').hover(); await shot(win, '14-campeoes')
     await win.locator('[data-champ="103"]').click(); await win.getByRole('button', { name: 'Habilidades' }).click(); await win.getByText('Jogando contra').waitFor(); await shotAll(win, '15-habilidades')
     await win.getByRole('button', { name: 'Confronto' }).click(); await win.locator('#duel').selectOption('238'); await win.getByText('de vitória de Ahri').waitFor(); await shot(win, '16-confronto')
-    await win.getByRole('button', { name: 'Trilha' }).click(); await win.getByRole('button', { name: 'Já fiz' }).first().click(); await win.getByRole('button', { name: 'Desmarcar' }).waitFor(); await shot(win, '18-trilha')
+    await win.getByRole('button', { name: 'Skins' }).click(); await win.locator('[data-skin]').nth(1).click(); await win.locator('[data-skin].on').nth(0).waitFor(); await win.waitForFunction(() => S.settings.skins[103] > 0); await shot(win, '19-skins'); await win.getByRole('button', { name: 'Trilha' }).click(); await win.getByRole('button', { name: 'Já fiz' }).first().click(); await win.getByRole('button', { name: 'Desmarcar' }).waitFor(); await shot(win, '18-trilha')
     await win.getByRole('button', { name: 'Campeões', exact: true }).click(); await win.getByRole('button', { name: 'Assassinos' }).click()
 
     await win.keyboard.press('Control+k'); await win.locator('#find').fill('ahri'); await win.keyboard.press('Enter'); await win.getByRole('heading', { name: 'Ahri' }).waitFor(); await shot(win, '8-ahri-claro')
@@ -131,5 +137,5 @@ const mock = require('./mock')
     await win.getByText('LoL fechado').waitFor()
     assert.deepEqual(errors.filter(e => !/500/.test(e)), [])
     console.log('Fluxo completo: OK')
-  } catch (e) { if (shots) for (const p of app.windows()) if (p.url().endsWith('index.html')) await p.screenshot({ path: path.join(shots, 'falha.png') }); if (errors.length) console.error(errors); throw e } finally { await app.close().catch(() => {}); m.close(); fs.rmSync(dir, { recursive: true, force: true }) }
+  } catch (e) { if (shots) for (const p of app.windows()) { const o = p.url().includes('overlay'); if (o) console.error(await p.evaluate(() => [innerHeight, document.getElementById('o').scrollHeight, ...[...document.querySelectorAll('#o > div')].map(d => d.className + ':' + d.offsetHeight)].join(' '))); await p.screenshot({ path: path.join(shots, o ? 'falha-painel.png' : 'falha.png') }) }; if (errors.length) console.error(errors); throw e } finally { await app.close().catch(() => {}); m.close(); fs.rmSync(dir, { recursive: true, force: true }) }
 })().catch(e => { console.error(e); process.exit(1) })

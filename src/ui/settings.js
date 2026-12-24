@@ -1,6 +1,23 @@
 // Ajustes, apresentação inicial, explicações e busca rápida.
 let displays = null, askingKey = null
 const KEYNAME = { keyHide: 'Esconder ou mostrar o painel', keyCycle: 'Trocar a opção de build no painel', keyHold: 'Mostrar enquanto aperto' }
+const BLOCK = { me: ['Você', 'Retrato, nível e números'], farm: ['Farm', 'Meta, ritmo e adversário'], tip: ['Dica', 'Muda conforme a partida'], strong: ['Contra o time inimigo', 'Opções de item'], gold: ['Próximo item', 'Ouro que falta'], objectives: ['Objetivos', 'Torres, dragões e barão'], items: ['Build', 'Itens da sua build'], skills: ['Habilidades', 'Ordem para subir'], map: ['Mapinha de visão', 'Onde colocar sentinela'], chart: ['Gráfico de farm', 'Você e a meta'] }
+const setOrder = l => call('setting', { key: 'order', value: l }).catch(err => toast(err.message))
+let dragging = null
+document.addEventListener('dragstart', e => { const li = e.target.closest && e.target.closest('[data-block]'); if (li) { dragging = li; e.dataTransfer.effectAllowed = 'move'; li.classList.add('drag') } })
+document.addEventListener('dragover', e => {
+  const li = dragging && e.target.closest('[data-block]')
+  if (!li) return
+  e.preventDefault()
+  if (li !== dragging) { const r = li.getBoundingClientRect(); li[e.clientY < r.top + r.height / 2 ? 'before' : 'after'](dragging) }
+})
+document.addEventListener('dragend', () => { if (!dragging) return; dragging.classList.remove('drag'); dragging = null; drawn = ''; setOrder([...document.querySelectorAll('[data-block]')].map(x => x.dataset.block)) })
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-up],[data-down]')
+  if (!b) return
+  const l = [...S.settings.order], id = b.dataset.up || b.dataset.down, i = l.indexOf(id), j = i + (b.dataset.up ? -1 : 1)
+  if (j >= 0 && j < l.length) { [l[i], l[j]] = [l[j], l[i]]; setOrder(l) }
+})
 function configView() {
   const s = S.settings
   const chk = (k, t, d) => `<label class="set"><b>${t}</b><input type="checkbox" data-set="${k}" ${s[k] ? 'checked' : ''}><small>${d}</small></label>`
@@ -18,10 +35,25 @@ function configView() {
   ${displays.length > 1 ? sel('display', 'Monitor', 'Em qual tela o painel aparece.', displays.map(d => [d.id, d.name])) : ''}
   ${sel('scale', 'Tamanho do painel', 'Aumente se estiver difícil de ler.', [[0.8, 'Pequeno'], [1, 'Normal'], [1.2, 'Grande'], [1.5, 'Muito grande']])}
   ${sel('opacity', 'Fundo do painel', 'Quanto o jogo aparece por trás.', [[0.3, 'Bem transparente'], [0.6, 'Transparente'], [0.84, 'Normal'], [1, 'Sólido']])}
-  ${chk('mini', 'Painel mini', 'Só uma faixa com KDA e farm.')}
-  ${s.mini ? '' : chk('showTips', 'Dicas durante a partida', 'Onda, visão, volta à base e o que dá para fazer. Trocam a cada 30 segundos.') + chk('showStrong', 'Inimigo forte e itens contra ele', 'Mostra quem está melhor no placar, com opções de item.') + chk('showItems', 'Mostrar itens principais', 'As opções de build.') + chk('showExtra', 'Mostrar botas e final de jogo', 'Os itens que completam a build.') + chk('showSkills', 'Mostrar habilidades', 'A ordem para subir.') + chk('showNumbers', 'Mostrar KDA e farm', 'Seus números na partida.')}
+  ${sel('style', 'Estilo do painel', 'O quanto aparece de uma vez.', [['min', 'Mínimo'], ['cards', 'Cartões'], ['full', 'Completo']])}
+  ${sel('tipsAt', 'Onde ficam as dicas', 'Separadas, cada parte pode ser movida para um canto.', [['panel', 'Junto do painel'], ['split', 'Em outro painel'], ['strip', 'Faixa no topo da tela']])}
+  ${chk('smart', 'Aparecer só na hora certa', 'Mostra com dica nova, lembrete ou enquanto você renasce. No resto do tempo, some.')}
+  ${chk('bigDead', 'Painel grande ao morrer', 'Mostra tudo enquanto você espera para voltar.')}
+  ${chk('byRole', 'Adaptar à sua rota', 'Suporte vê a visão primeiro, a selva vê os objetivos e as rotas veem o farm.')}
+  ${chk('autoScale', 'Ajustar à tela', 'O tamanho acompanha a resolução do monitor.')}
+  ${sel('farmLook', 'Farm', 'Como o progresso aparece.', [['ring', 'Círculo'], ['bar', 'Barra']])}
   ${chk('hold', 'Mostrar só com a tecla apertada', 'O painel some quando você solta a tecla.')}
   ${key(s.hold ? 'keyHold' : 'keyHide')}${key('keyCycle')}
+`],
+    blocks: ['Blocos e ordem', 'panel-top', () => `  <p class="dim">Arraste para mudar a ordem no painel, ou use as setas. O estilo escolhido decide quais entram; se faltar espaço na tela, os de baixo saem primeiro.</p>
+  <ol class="order" id="order">${s.order.map((b, i) => `<li draggable="true" data-block="${b}"><span class="grip" aria-hidden="true">⠿</span><span><b>${BLOCK[b][0]}</b><small>${BLOCK[b][1]}</small></span><button class="plain" data-up="${b}" aria-label="Subir ${BLOCK[b][0]}" ${i ? '' : 'disabled'}>↑</button><button class="plain" data-down="${b}" aria-label="Descer ${BLOCK[b][0]}" ${i < s.order.length - 1 ? '' : 'disabled'}>↓</button></li>`).join('')}</ol>
+  <h2 class="part">O que mostrar</h2>
+  ${chk('showNumbers', 'Seus números e farm', 'KDA, farm, meta, visão e o desafio dos 10 minutos.')}${chk('showTips', 'Dicas durante a partida', 'Trocam a cada 30 segundos.')}${chk('showStrong', 'Itens contra o time inimigo', 'Quem está forte, o dano do time e o que eles compraram, sempre com opções.')}${chk('showGold', 'Próximo item', 'Quanto falta de ouro e o que já cabe.')}${chk('showItems', 'Itens principais', 'As opções de build. O que você já comprou fica aceso.')}${chk('showExtra', 'Botas e final de jogo', 'Os itens que completam a build.')}${chk('showObjectives', 'Objetivos', 'Torres, dragões e barão de cada time.')}${chk('showMap', 'Mapinha de visão', 'Bons lugares para sentinela em cada fase.')}${chk('showSkills', 'Habilidades', 'A ordem para subir.')}${chk('showChart', 'Gráfico de farm', 'Sua linha ao lado da linha da meta.')}
+`],
+    tips: ['Dicas e metas', 'target', () => `  ${sel('tipLevel', 'Nível das dicas', 'Iniciante explica o porquê. Experiente mostra só o essencial.', [['new', 'Iniciante'], ['normal', 'Normal'], ['pro', 'Experiente']])}
+  ${chk('objRemind', 'Lembrete de objetivo', 'Avisa perto de 1 minuto antes de o dragão ou o barão voltar, depois que o jogo anunciou o abate.')}
+  ${chk('follow', 'Build que acompanha você', 'A opção mais parecida com as suas compras vai para o topo.')}
+  ${chk('autoGoal', 'Meta de farm pela sua média', 'Depois de 3 partidas com o campeão, a meta fica um pouco acima da sua média. Antes disso, valem as metas abaixo.')}
   ${sel('csEarly', 'Meta de farm até 10 minutos', 'Por minuto.', goal)}${sel('csGoal', 'Meta de farm de 10 a 20 minutos', 'Por minuto. É também a meta usada no seu perfil.', goal)}${sel('csLate', 'Meta de farm depois de 20 minutos', 'Por minuto.', goal)}
 `],
     remind: ['Lembretes', 'bell', () => `  ${sel('remind', 'Lembretes durante a partida', 'Aviso colorido no topo do painel para olhar o mapa e comprar sentinela. Seguem só o relógio.', [['off', 'Desligados'], ['calm', 'De vez em quando'], ['normal', 'Mais vezes']])}
@@ -32,6 +64,7 @@ function configView() {
   ${chk('champTheme', 'Cor do seu campeão', `O app usa a cor de ${S.face ? esc(nameOf(S.face.id)) : 'um favorito'}. Vale o primeiro favorito ou, sem favoritos, o mais jogado.`)}
   ${sel('font', 'Tamanho das letras', 'Aumenta tudo na janela.', [[1, 'Normal'], [1.15, 'Maior'], [1.3, 'Bem maior']])}
   ${chk('art', 'Arte do campeão no fundo', 'Aparece atrás do topo das telas.')}
+  ${chk('drift', 'Arte com movimento leve', 'A arte do fundo se mexe bem devagar.')}
   ${chk('anim', 'Animações suaves', 'Na troca de telas.')}
 `],
     system: ['Funcionamento', 'settings', () => `  ${chk('popup', 'Aparecer sozinho na seleção', 'A janela vem para a frente quando a escolha de campeão começa.')}
@@ -54,7 +87,7 @@ function look() {
   const s = S.settings, r = document.documentElement
   const own = s.champTheme && S.face && S.face.hue !== null
   r.dataset.own = own ? 'on' : 'off'; if (own) r.style.setProperty('--hue', S.face.hue)
-  r.dataset.theme = s.theme; r.dataset.accent = s.accent; r.dataset.anim = s.anim && !s.light ? 'on' : 'off'
+  r.dataset.theme = s.theme; r.dataset.accent = s.accent; r.dataset.anim = s.anim && !s.light ? 'on' : 'off'; r.dataset.drift = s.drift && s.anim && !s.light ? 'on' : 'off'
 }
 
 document.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { ui.cfg = b.dataset.cat; draw() } })

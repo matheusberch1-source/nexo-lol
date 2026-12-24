@@ -115,7 +115,17 @@ async function web(url, ms = 12000) {
   return r.json()
 }
 
-const SCHEMA = 4
+// O que o item faz por você, em poucas palavras.
+function whyItem(tags, desc) {
+  const has = t => tags.includes(t), hurt = has('Damage') || has('SpellDamage') || has('AttackSpeed') || has('CriticalStrike')
+  const l = [
+    /Feridas Dolorosas/i.test(desc) && 'corta a cura', has('MagicPenetration') && 'fura resistência mágica', has('ArmorPenetration') && 'fura armadura',
+    has('Armor') && 'segura dano físico', (has('SpellBlock') || has('MagicResist')) && 'segura dano mágico', has('Tenacity') && 'menos tempo preso', has('CriticalStrike') && 'mais crítico',
+    (has('LifeSteal') || has('SpellVamp')) && 'recupera vida', has('AttackSpeed') && 'ataca mais rápido', has('SpellDamage') && 'mais dano mágico', has('Damage') && 'mais dano físico', !hurt && has('Health') && 'mais vida', (has('AbilityHaste') || has('CooldownReduction')) && 'habilidades voltam antes', has('Boots') && 'mais velocidade'
+  ].filter(Boolean)
+  return l.slice(0, 2).join(' e ')
+}
+const SCHEMA = 5
 class Catalog {
   constructor(dir) { this.file = path.join(dir, 'catalogo.json'); this.data = null }
   async load() {
@@ -127,7 +137,7 @@ class Catalog {
     const [ch, it, ru, sp] = await Promise.all(['champion', 'item', 'runesReforged', 'summoner'].map(n => web(`${base}/data/pt_BR/${n}.json`)))
     const champions = {}, items = {}, runes = {}, spells = {}, trees = ru.map(s => ({ id: s.id, slots: s.slots.map(x => x.runes.map(r => r.id)) }))
     for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, title: c.title || '', tags: c.tags || [], attack: (c.info || {}).attack || 0, magic: (c.info || {}).magic || 0, difficulty: (c.info || {}).difficulty || 0, img: `${base}/img/champion/${c.image.full}`, art: `${DDRAGON}/cdn/img/champion/splash/${c.id}_0.jpg`, card: `${DDRAGON}/cdn/img/champion/loading/${c.id}_0.jpg` }
-    for (const [id, i] of Object.entries(it.data)) items[id] = { name: i.name, total: i.gold.total, tags: i.tags || [], desc: plain(i.description), final: !!(i.maps && i.maps['11']) && i.gold.purchasable !== false && i.inStore !== false && !(i.into || []).length && !i.requiredChampion && i.gold.total >= 2000, img: `${base}/img/item/${i.image.full}` }
+    for (const [id, i] of Object.entries(it.data)) items[id] = { name: i.name, total: i.gold.total, why: whyItem(i.tags || [], plain(i.description)), from: (i.from || []).map(Number), tags: i.tags || [], desc: plain(i.description), final: !!(i.maps && i.maps['11']) && i.gold.purchasable !== false && i.inStore !== false && !(i.into || []).length && !i.requiredChampion && i.gold.total >= 2000, img: `${base}/img/item/${i.image.full}` }
     for (const s of ru) {
       runes[s.id] = { name: s.name, img: `${DDRAGON}/cdn/img/${s.icon}` }
       s.slots.forEach((slot, n) => slot.runes.forEach(r => { runes[r.id] = { name: r.name, desc: plain(r.longDesc), img: `${DDRAGON}/cdn/img/${r.icon}`, keystone: n === 0 } }))
@@ -143,7 +153,7 @@ class Catalog {
     const c = this.data.champions[id], base = `${DDRAGON}/cdn/${this.data.version}`
     const d = (await web(`${base}/data/pt_BR/champion/${c.key}.json`)).data[c.key]
     const out = {
-      id, tips: (d.allytips || []).map(plain), against: (d.enemytips || []).map(plain),
+      id, skins: (d.skins || []).filter(s => !s.parentSkin).map(s => ({ num: s.num, name: s.num ? s.name : 'Clássico' })), tips: (d.allytips || []).map(plain), against: (d.enemytips || []).map(plain),
       passive: { name: d.passive.name, desc: plain(d.passive.description), img: `${base}/img/passive/${d.passive.image.full}` },
       spells: d.spells.map((s, i) => ({ key: 'QWER'[i], name: s.name, desc: plain(s.description), cooldown: s.cooldownBurn, cost: s.costBurn, range: s.rangeBurn, img: `${base}/img/spell/${s.image.full}` }))
     }

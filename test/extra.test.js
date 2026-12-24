@@ -29,3 +29,9 @@ test('cor dominante: azul puro, e cinza não tem cor', () => {
 test('histórico novo não apaga o adversário já descoberto', () => {
   assert.equal(L.mergeHistory([{ id: 1, when: 1, foe: 7 }], [{ id: 1, when: 1, win: true }])[0].foe, 7)
 })
+test('padrões, desafio e o que você cumpriu', () => {
+  const g = (o = {}) => ({ rift: true, min: 30, d: 4, k: 5, a: 6, csMin: 7, vision: 30, pos: 'mid', ...o })
+  assert.deepEqual(E.patterns([g()], 7), { games: 1, list: [] }); const p = E.patterns([g({ d: 9 }), g({ d: 8 }), g({ d: 7 }), g(), g()], 7); assert.equal(p.list[0].title, 'Muitas mortes'); assert.equal(p.list[0].times, 3); assert.equal(p.list.length, 1)
+  const c = E.challenge([g({ d: 5 }), g({ d: 9 })], 7); assert.equal(c.last.done, true); assert.match(c.text, /Morrer no máximo 5/); assert.equal(E.challenge([], 7), null); assert.match(E.challenge([g({ csMin: 5 })], 7).text, /5,5 de farm/)
+  const f = E.followed({ position: 'mid', cs: 210, min: 30, vision: 10, d: 3 }, { goal: 7, cs10: 55, need10: 60 }, 7); assert.deepEqual(f.map(x => x.ok), [true, false, false, true]); assert.equal(E.followed({ position: 'support', cs: 20, min: 30, vision: 60, d: 3 }, null, 7).length, 2)
+})

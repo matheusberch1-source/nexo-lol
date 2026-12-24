@@ -73,4 +73,42 @@ function hue(px) {
   const score = i => bins[i] + (bins[(i + 1) % 36] + bins[(i + 35) % 36]) / 2, best = bins.reduce((a, _, i) => (score(i) > score(a) ? i : a), 0)
   return score(best) > 0 ? best * 10 + 5 : null
 }
-module.exports = { reminder, foes, nemesis, badges, trail, hue, MANUAL }
+// Pontos que se repetem nas últimas 10 partidas de Summoner's Rift.
+const sight = m => m.min * (m.support || m.pos === 'support' ? 1.5 : m.pos === 'jungle' ? 1 : 0.7)
+function patterns(matches, goal) {
+  const l = matches.filter(m => m.rift && !m.remake).slice(0, 10)
+  if (l.length < 5) return { games: l.length, list: [] }
+  const lane = l.filter(m => !m.support && m.pos !== 'support'), n = (a, f) => a.filter(f).length
+  return { games: l.length, list: [
+    ['Muitas mortes', n(l, m => m.d >= 7), l.length, '7 mortes ou mais.', 'Antes de passar do rio, confira quantos inimigos aparecem no mapa.'],
+    ['Farm abaixo da meta', n(lane, m => m.csMin < goal - 0.5), lane.length, `Menos de ${String(goal).replace('.', ',')} por minuto.`, 'Depois de cada luta, passe por uma onda antes de seguir.'],
+    ['Pouca visão', n(l, m => m.vision < sight(m)), l.length, 'Abaixo do esperado para a sua rota.', 'Compre uma sentinela de controle a cada volta à base.'],
+    ['Longe das lutas', n(l, m => m.min >= 20 && m.k + m.a < m.min / 4), l.length, 'Poucos abates e assistências.', 'Quando o time for a um objetivo, chegue junto.']
+  ].filter(x => x[2] >= 5 && x[1] / x[2] >= 0.4).sort((a, b) => b[1] / b[2] - a[1] / a[2]).map(([title, times, of, note, tip]) => ({ title, times, of, note, tip })) }
+}
+// Uma meta pequena tirada da última partida, e se a anterior foi cumprida.
+function goalFrom(m, goal) {
+  const c = v => v.toFixed(1).replace('.', ',')
+  if (m.d >= 7) return { key: 'd', goal: m.d - 2, text: `Morrer no máximo ${m.d - 2} vezes` }
+  if (!m.support && m.pos !== 'support' && m.csMin < goal - 0.5) { const g = Math.round(Math.min(goal, m.csMin + 0.5) * 10) / 10; return { key: 'cs', goal: g, text: `Fazer ${c(g)} de farm por minuto` } }
+  if (m.vision < sight(m)) { const g = Math.round(sight(m) / m.min * 10) / 10; return { key: 'v', goal: g, text: `Chegar a ${c(g)} de visão por minuto` } }
+  return { key: 'd', goal: Math.max(3, m.d), text: `Morrer no máximo ${Math.max(3, m.d)} vezes` }
+}
+const met = (g, m) => (g.key === 'd' ? m.d <= g.goal : g.key === 'cs' ? m.csMin >= g.goal : m.vision / m.min >= g.goal)
+function challenge(matches, goal) {
+  const l = matches.filter(m => m.rift && !m.remake)
+  if (!l.length) return null
+  const old = l[1] && goalFrom(l[1], goal)
+  return { ...goalFrom(l[0], goal), last: old ? { text: old.text, done: met(old, l[0]) } : null }
+}
+// O que você cumpriu na partida.
+function followed(m, report, goal) {
+  const c = v => v.toFixed(1).replace('.', ','), g = (report && report.goal) || goal, out = []
+  if (m.position !== 'support') out.push({ label: 'Meta de farm', ok: m.cs / m.min >= g, note: `${c(m.cs / m.min)} por minuto, meta ${c(g)}` })
+  if (report && Number.isInteger(report.cs10)) out.push({ label: 'Desafio dos 10 minutos', ok: report.cs10 >= report.need10, note: `${report.cs10} de ${report.need10} tropas` })
+  if (Number.isFinite(m.vision)) { const need = Math.floor(sight({ min: m.min, pos: m.position })); out.push({ label: 'Visão', ok: m.vision >= need, note: `${m.vision} de ${need}` }) }
+  out.push({ label: 'Até 5 mortes', ok: m.d <= 5, note: `${m.d} ${m.d === 1 ? 'morte' : 'mortes'}` })
+  return out
+}
+
+module.exports = { patterns, challenge, followed, reminder, foes, nemesis, badges, trail, hue, MANUAL }

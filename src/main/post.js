@@ -61,7 +61,7 @@ function matchView(game, timeline, who, history, buys, goal, rift) {
   const sc = score(me, team, min, pos, goal)
   if (early >= 2 && sc.improve.length < 3) sc.improve.push({ title: 'Começo da partida', note: `${early} mortes antes dos 10 minutos`, tip: 'Jogue mais perto da sua torre até ter visão do rio.' })
   return {
-    id: game.gameId, when: game.gameCreation, min, win: !!s.win, remake: game.gameDuration < 300, rift, position: pos, ...row(me),
+    id: game.gameId, when: game.gameCreation, min, win: !!s.win, remake: game.gameDuration < 300, rift, position: pos, vision: s.visionScore || 0, ...row(me),
     score: sc, gold: gold.length > 2 ? gold : [], deaths: rift ? deaths : [], hasTimeline: frames.length > 0,
     usual: past.length >= 3 ? [['Farm por minuto', csOf(s) / min, avg(past, m => m.csMin), 1], ['Mortes', s.deaths, avg(past, m => m.d), -1], ['Visão por minuto', (s.visionScore || 0) / min, avg(past, m => m.visionMin), 1], ['Abates e assistências', s.kills + s.assists, avg(past, m => m.k + m.a), 1]].map(([label, now, usual, good]) => ({ label, now, usual, better: (now - usual) * good >= 0 })) : [],
     lane: rival ? { me: row(me), rival: row(rival) } : null, team: team.map(row), foes: game.participants.filter(p => p.teamId !== me.teamId).map(row),

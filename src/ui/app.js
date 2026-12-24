@@ -49,8 +49,8 @@ const views = {
   },
   champs() {
     if (ui.champ) {
-      const on = ui.mode === 'aram' ? 'aram' : ui.pos || (ui.build && ui.build.position), seg = Object.entries({ build: 'Build', skills: 'Habilidades', duel: 'Confronto', trail: 'Trilha' })
-      const page = ui.sub === 'skills' ? skillsPage(ui.champ) : ui.sub === 'duel' ? duelPage(ui.champ) : ui.sub === 'trail' ? trailPage(ui.champ) : ui.build ? buildView(ui.build, false) : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-again>Tentar de novo</button>') : skel()
+      const on = ui.mode === 'aram' ? 'aram' : ui.pos || (ui.build && ui.build.position), seg = Object.entries({ build: 'Build', skills: 'Habilidades', duel: 'Confronto', trail: 'Trilha', skins: 'Skins' })
+      const page = ui.sub === 'skills' ? skillsPage(ui.champ) : ui.sub === 'duel' ? duelPage(ui.champ) : ui.sub === 'trail' ? trailPage(ui.champ) : ui.sub === 'skins' ? skinsPage(ui.champ) : ui.build ? buildView(ui.build, false) : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-again>Tentar de novo</button>') : skel()
       return `<div class="tabs"><button class="plain" data-back>${ic('chevron-left', 's')}Voltar</button>${roleTabs(on, 'pos', { aram: 'ARAM' })}</div>${champHead(ui.champ, ui.build && ui.sub === 'build' ? shown(ui.build) : ui.build)}<div class="seg">${seg.map(([k, v]) => `<button class="${ui.sub === k ? 'on' : ''}" data-sub="${k}">${v}</button>`).join('')}</div>${page}`
     }
     return `<div class="head"><h1 class="grow">Campeões</h1><input type="search" id="q" placeholder="Buscar campeão" aria-label="Buscar campeão" value="${esc(ui.q)}"></div><div class="tabs">${Object.entries(CLASS).map(([k, v]) => `<button class="plain ${more.cls === k ? 'on' : ''}" data-cls="${k}" aria-pressed="${more.cls === k}">${v}</button>`).join('')}<button class="plain ${more.easy ? 'on' : ''}" data-easy aria-pressed="${more.easy}">Fáceis de aprender</button></div><div class="grid" id="grid">${gridHtml()}</div>`
@@ -67,7 +67,7 @@ const views = {
     if (!S.connected) return empty('Abra o LoL', 'Seu elo e suas partidas vêm do cliente do jogo.')
     if (ui.perr) return empty('Não consegui abrir seu perfil', esc(ui.perr), '<button class="plain" data-pagain>Tentar de novo</button>')
     if (!p) return skel(5)
-    return `<div class="hero"><div class="who"><div><h1>${esc(p.name)} <span class="dim">#${esc(p.tag)}</span></h1><p class="sub"><span>Nível ${esc(p.level)}</span><button class="plain" data-pagain>${ic('refresh-cw', 's')}Atualizar</button></p></div></div>${rankCard(p)}</div>
+    return `<div class="pchead">${playerCard(p)}<div class="row"><button class="plain" data-pagain>${ic('refresh-cw', 's')}Atualizar</button><button class="plain" data-share>${ic('download', 's')}Copiar cartão</button></div></div>
     ${p.tips.length ? `<section class="gap"><h2>Suas últimas partidas em números</h2>${p.tips.map(t => `<div class="row"><b class="label ${t.ok ? 'good' : 'warn'}">${t.title}</b>${t.text}</div>`).join('')}</section>` : ''}
     ${progressView(p)}${p.historyError ? '<p class="warn">O LoL não entregou o histórico agora. Abaixo está o que o Nexo já guardou.</p>' : ''}<h2 class="part">Partidas</h2>${p.total ? `<p class="dim">${p.total} guardadas no seu PC. ${p.total > 40 ? 'Abaixo, as 40 últimas.' : ''}</p>` : ''}<div class="mcs">${p.matches.map(matchCard).join('')}</div>`
   },
@@ -78,17 +78,25 @@ const tierBadge = (t, cls = '') => Number.isInteger(t) ? `<span class="badge t${
 // A barra parte do meio, que é 50%, e vai até 6 pontos para cada lado.
 const winBar = v => { const d = Math.max(-6, Math.min(6, (v - .5) * 100)), w = Math.abs(d) / 6 * 50; return `<span class="wr"><b class="num">${pc(v)}</b><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bgd" width="100" height="8"/><rect class="${d >= 0 ? 'pos' : 'neg'}" x="${(d >= 0 ? 50 : 50 - w).toFixed(1)}" width="${w.toFixed(1)}" height="8"/><line class="mid" x1="50" x2="50" y1="0" y2="8"/></svg></span>` }
 let bgNow = ''
+// Arte com a skin que você escolheu para o campeão.
+const artOf = (id, n = S.settings.skins[id] || 0) => champ(id).art.replace(/_0\.jpg$/, `_${n}.jpg`)
+const cardOf = (id, n = S.settings.skins[id] || 0) => champ(id).card.replace(/_0\.jpg$/, `_${n}.jpg`)
 function backdrop() {
   const face = S.face && S.face.id, b = S.build && (S.select || S.live) && S.build.championId
   const id = !C || !S.settings.art || S.settings.light ? null : tab === 'champs' ? ui.champ : tab === 'match' ? ui.match && ui.match.championId : tab === 'now' ? b || (S.select && S.select.championId) || face : tab === 'profile' ? face : null
-  const src = id && champ(id) ? champ(id).art : '', el = $('#bg')
+  const src = id && champ(id) ? artOf(id) : '', el = $('#bg'), m = tab === 'match' && ui.match
+  el.dataset.result = m && !m.remake ? (m.win ? 'win' : 'loss') : ''
   if (src === bgNow) return
   bgNow = src; el.classList.remove('on')
   if (!src) return
   const i = new Image(); i.alt = ''; i.onload = () => { if (bgNow === src) { el.replaceChildren(i); el.classList.add('on') } }; i.src = src
 }
+// Vitória e nível de cada campeão, buscados uma vez.
+let numbers = null
+function loadNumbers() { if (numbers) return; numbers = {}; call('numbers').then(n => { numbers = n; const g = $('#grid'); if (g && !ui.champ) { g.innerHTML = gridHtml(); drawn = '' } }).catch(() => { setTimeout(() => { numbers = null }, 60e3) }) }
+const cardNumbers = id => { const n = numbers && numbers[id]; return n ? `<em>${tierBadge(n.tier)}<b class="num">${pc(n.win)}</b><small>de vitória${POSN[n.position] ? `, ${POSN[n.position]}` : ''}</small></em>` : '' }
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q)) && (!more.cls || c.tags.includes(more.cls)) && (!more.easy || (c.difficulty > 0 && c.difficulty <= 4))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button class="cc" data-champ="${c.id}"><img src="${esc(c.card)}" loading="lazy" alt=""><span>${esc(c.name)}</span></button></div>`).join('') || '<p class="dim">Nenhum campeão encontrado.</p>'
+const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q)) && (!more.cls || c.tags.includes(more.cls)) && (!more.easy || (c.difficulty > 0 && c.difficulty <= 4))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button class="cc" data-champ="${c.id}"><img src="${esc(cardOf(c.id))}" loading="lazy" alt="">${cardNumbers(c.id)}<span>${esc(c.name)}</span></button></div>`).join('') || '<p class="dim">Nenhum campeão encontrado.</p>'
 
 function draw() {
   if (!S) return
@@ -127,7 +135,7 @@ async function loadProfile() {
 function go(t) {
   tab = t; ui.err = null; resetPick()
   if (S.settings.anim) { main.classList.remove('in'); void main.offsetWidth; main.classList.add('in') }
-  if (t === 'champs') ui.champ = null
+  if (t === 'champs') { ui.champ = null; loadNumbers() }
   if (t === 'now' && S.connected) refreshHome()
   draw(); main.scrollTop = 0
   if (t === 'tiers') loadTiers()

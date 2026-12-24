@@ -5,6 +5,24 @@ const ago = t => { const h = Math.floor((Date.now() - t) / 36e5); return h < 1 ?
 const emblem = r => r ? `<img class="emblem" src="${CDRAGON}${esc(r.tier.toLowerCase())}.png" alt="">` : ''
 const skel = (n = 4) => `<div class="skel" role="status"><span class="sr">Buscando…</span>${'<i></i>'.repeat(n)}</div>`
 const hintItem = id => { const o = C.items[id]; return o ? `<img class="ico s" src="${esc(o.img)}" alt="${esc(o.name)}" data-hint="i:${id}">` : '' }
+// Cartão de jogador com a moldura do elo.
+function playerCard(p) {
+  const id = S.face && S.face.id, t = p.rank ? p.rank.tier.toLowerCase() : 'none', g = p.progress, top = g && g.champions.slice(0, 3), all = p.matches.filter(m => !m.remake).slice(0, 20), w = all.filter(m => m.win).length
+  return `<div class="pcard" data-elo="${esc(t)}">${id && champ(id) ? `<img class="art" src="${esc(artOf(id))}" alt="">` : ''}<div class="in"><div class="em">${emblem(p.rank)}</div><h1>${esc(p.name)} <small>#${esc(p.tag)}</small></h1><p>${esc(rankText(p.rank))}</p>${p.rank && g && g.next !== null ? bar(100 - g.next, 100) : ''}<div class="st"><span><b class="num">${esc(p.level)}</b><small>Nível</small></span>${all.length ? `<span><b class="num">${Math.round(w / all.length * 100)}%</b><small>nas últimas ${all.length}</small></span><span><b class="num">${n1(all.reduce((t, m) => t + m.k + m.a, 0) / Math.max(1, all.reduce((t, m) => t + m.d, 0)))}</b><small>KDA</small></span>` : ''}</div>${top && top.length ? `<div class="tops">${top.map(x => img(champ(x.key))).join('')}</div>` : ''}</div></div>`
+}
+function skinsPage(id) {
+  const d = more.info[id]
+  if (!d) { loadInfo(id); return skel(4) }
+  if (d.error) return empty('Não consegui abrir as skins', 'Confira a internet e abra de novo.')
+  if (!d.skins) return skel(4)
+  const now = S.settings.skins[id] || 0
+  return `<section><h2>Skins de ${esc(nameOf(id))}</h2><p class="dim">Clique em uma para usar no fundo, no cartão e no perfil. Muda só o Nexo, não o jogo.</p><div class="skins">${d.skins.map(k => `<button class="${k.num === now ? 'on' : ''}" data-skin="${k.num}" aria-pressed="${k.num === now}"><img src="${esc(cardOf(id, k.num))}" loading="lazy" alt=""><span>${esc(k.name)}</span></button>`).join('')}</div></section>`
+}
+const challengeView = c => c ? `<section class="chal wide"><h2>${ic('target')}Desafio da próxima partida</h2><p><b>${esc(c.text)}</b></p>${c.last ? `<p class="${c.last.done ? 'good' : 'dim'}">${ic(c.last.done ? 'circle-check' : 'circle', 's')}Na última: ${esc(c.last.text.toLowerCase())}. ${c.last.done ? 'Cumprido.' : 'Não deu desta vez.'}</p>` : ''}</section>` : ''
+function patternsView(x) {
+  if (!x) return ''
+  return `<section class="wide"><h2>O que se repete nas suas partidas</h2>${x.games < 5 ? '<p class="dim">Aparece depois de 5 partidas no mapa normal.</p>' : x.list.length ? `<ol class="plan">${x.list.map(i => `<li><b>${i.title} <span class="warn num">${i.times} de ${i.of} partidas</span></b><span class="dim">${esc(i.note)}</span> ${esc(i.tip)}</li>`).join('')}</ol>` : '<p class="good">Nada se repetindo. Continue assim.</p>'}</section>`
+}
 const home = { data: null, asked: false, trail: {} }
 
 const matchCard = m => `<button class="mc ${m.remake ? '' : m.win ? 'w' : 'l'}" data-match="${m.id}">${img(champ(m.championId))}<span><b class="${m.remake ? 'dim' : m.win ? 'win' : 'loss'}">${m.remake ? 'Refeita' : m.win ? 'Vitória' : 'Derrota'}</b><small>${QUEUE[m.queueId] || 'Outro modo'} · ${ago(m.when)}</small></span><span><b class="key num">${m.k}/${m.d}/${m.a}</b><small class="num">${n1((m.k + m.a) / Math.max(1, m.d))} KDA</small></span><span class="hidehome"><b class="num">${n1(m.csMin)} farm/min</b><small class="num">${m.vision} de visão</small></span><span class="row">${m.items.map(hintItem).join('')}</span>${ic('chevron-right', 's')}</button>`
@@ -17,7 +35,7 @@ function homeView(title, text, extra = '') {
   if (!p) return top + (S.connected ? skel(3) : '')
   const g = p.progress, won = p.badges ? p.badges.filter(b => b.done).length : 0, near = p.badges ? [...p.badges.filter(b => b.done).slice(0, 2), ...p.badges.filter(b => !b.done).slice(0, 2)] : []
   return top + `<div class="home"><div class="stack"><div><h2>Últimas partidas</h2><div class="mcs">${p.matches.slice(0, 6).map(matchCard).join('') || '<p class="dim">Suas partidas aparecem aqui.</p>'}</div></div></div>
-  <div class="stack">${g && g.champions.length ? `<section><h2>Seus campeões</h2>${g.champions.slice(0, 4).map(x => `<button class="mini" data-champ="${x.key}">${img(champ(x.key))}<span><b>${esc(nameOf(x.key))}</b><small class="dim num">${x.games} partida${x.games === 1 ? '' : 's'} · ${n1(x.kda)} KDA</small></span><b class="num ${winClass(x.wins / x.games)}">${Math.round(x.wins / x.games * 100)}%</b></button>`).join('')}</section>` : ''}
+  <div class="stack">${challengeView(p.challenge)}${g && g.champions.length ? `<section><h2>Seus campeões</h2>${g.champions.slice(0, 4).map(x => `<button class="mini" data-champ="${x.key}">${img(champ(x.key))}<span><b>${esc(nameOf(x.key))}</b><small class="dim num">${x.games} partida${x.games === 1 ? '' : 's'} · ${n1(x.kda)} KDA</small></span><b class="num ${winClass(x.wins / x.games)}">${Math.round(x.wins / x.games * 100)}%</b></button>`).join('')}</section>` : ''}
   ${(p.trails || []).length ? `<section><h2>Aprendendo</h2>${p.trails.slice(-2).map(id => `<button class="mini" data-trail="${id}">${img(champ(id))}<span><b>${esc(nameOf(id))}</b><small class="dim">Continuar a trilha</small></span>${ic('chevron-right', 's')}</button>`).join('')}</section>` : ''}
   ${near.length ? `<section><h2>Conquistas <span class="dim num">${won} de ${p.badges.length}</span></h2><div class="stack">${near.map(medal).join('')}</div></section>` : ''}
   <section><h2>Dica do dia</h2><p>${TIPS_DAY[Math.floor(Date.now() / 864e5) % TIPS_DAY.length]}</p></section></div></div>`
@@ -59,9 +77,11 @@ function teamsView() {
 }
 
 document.addEventListener('click', e => {
-  const b = e.target.closest('[data-trail],[data-rival],[data-step-done]')
+  const b = e.target.closest('[data-trail],[data-rival],[data-step-done],[data-skin],[data-share]')
   if (!b) return
   const d = b.dataset
+  if (d.skin) return call('setting', { key: 'skins', value: { ...S.settings.skins, [ui.champ]: Number(d.skin) } }).catch(err => toast(err.message))
+  if ('share' in d) { const r = $('.pcard').getBoundingClientRect(), z = S.settings.font; return call('shareCard', { x: r.x * z, y: r.y * z, width: r.width * z, height: r.height * z }).then(() => toast('Cartão copiado. É só colar na conversa.')).catch(err => toast(err.message)) }
   if (d.trail) return openChamp(Number(d.trail), null, 'ranked').then(() => { ui.sub = 'trail'; draw() })
   if (d.stepDone) return loadTrail(ui.champ, { step: d.stepDone, done: d.on === '1' })
   if (d.rival) { const id = Number(d.rival); more.note = id; pop.innerHTML = `${noteEditor(id)}<div class="row end"><button class="plain" data-champ="${id}">Ver ${esc(nameOf(id))}</button><button class="primary" data-close>Pronto</button></div>`; if (!pop.open) pop.showModal() }
