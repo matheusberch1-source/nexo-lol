@@ -31,8 +31,9 @@ function selectionOf(session) {
   const pick = p => p.championId || p.championPickIntent || 0
   const bans = session.bans ? [...(session.bans.myTeamBans || []), ...(session.bans.theirTeamBans || [])].filter(id => id > 0) : []
   const allies = session.myTeam.filter(p => p !== me && pick(p) > 0).map(p => ({ id: pick(p), position: toPosition(p.assignedPosition) }))
+  const theirs = (session.theirTeam || []).filter(p => p.championId > 0).map(p => ({ id: p.championId, position: toPosition(p.assignedPosition) }))
   return {
-    allies, bans,
+    allies, bans, theirs,
     championId: me.championId || me.championPickIntent || 0,
     locked: me.championId > 0,
     position: toPosition(me.assignedPosition),
@@ -109,7 +110,8 @@ function orderSpells(ids, flashKey) {
 // Metas de farm por fase: até 10 minutos, de 10 a 20 e depois de 20.
 const goalAt = (s, mins) => (mins < 10 ? s.csEarly : mins < 20 ? s.csGoal : s.csLate)
 function mergeHistory(old, fresh) {
-  const by = new Map([...(old || []), ...fresh].map(m => [m.id, m]))
+  const by = new Map((old || []).map(m => [m.id, m]))
+  for (const m of fresh) by.set(m.id, { ...by.get(m.id), ...m })
   return [...by.values()].sort((a, b) => b.when - a.when).slice(0, 3000)
 }
 
@@ -121,7 +123,7 @@ function liveView(data, goals) {
   if (!me) return null
   const mins = data.gameData.gameTime / 60
   const { kills, deaths, assists, creepScore } = me.scores
-  return { champion: me.championName, kda: [kills, deaths, assists], csMin: mins >= 1 ? creepScore / mins : null, csGoal: goalAt(goals, mins), support: toPosition(me.position) === 'support' }
+  return { time: data.gameData.gameTime, champion: me.championName, kda: [kills, deaths, assists], csMin: mins >= 1 ? creepScore / mins : null, csGoal: goalAt(goals, mins), support: toPosition(me.position) === 'support' }
 }
 
 const RIFT = [400, 420, 430, 440, 480, 490, 700]

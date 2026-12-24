@@ -8,12 +8,11 @@ function configView() {
   const key = k => `<div class="set"><b>${KEYNAME[k]}</b><button class="plain ${askingKey === k ? 'on' : ''}" data-key="${k}">${askingKey === k ? 'Aperte as teclas…' : esc(s[k])}</button><small>${S.keys[k] === false ? '<span class="warn">Outro programa já usa este atalho. Escolha outro.</span>' : 'Clique para trocar. Esc cancela.'}</small></div>`
   const goal = [4, 5, 6, 7, 8, 9, 10].map(n => [n, n])
   if (!displays) { displays = []; call('displays').then(d => { displays = d; draw() }).catch(() => {}) }
-  return `<h1>Ajustes</h1>
-  <h2 class="part">Build</h2>
-  ${chk('autoImport', 'Enviar a build sozinho', 'Ao confirmar o campeão, envia runas, itens e feitiços sem precisar clicar.')}
+  const cats = {
+    build: ['Build', 'swords', () => `  ${chk('autoImport', 'Enviar a build sozinho', 'Ao confirmar o campeão, envia runas, itens e feitiços sem precisar clicar.')}
   ${sel('flashKey', 'Flash na tecla', 'Usado ao enviar os feitiços.', [['D', 'D'], ['F', 'F']])}
-  <h2 class="part">Painel na partida</h2>
-  ${chk('overlay', 'Painel durante a partida', 'O LoL precisa estar no modo Sem Bordas.')}
+`],
+    panel: ['Painel na partida', 'panel-top', () => `  ${chk('overlay', 'Painel durante a partida', 'O LoL precisa estar no modo Sem Bordas.')}
   <div class="set"><b>Posição do painel</b><button class="plain ${S.moving ? 'on' : ''}" data-move>${S.moving ? 'Pronto, guardar' : 'Mover com o mouse'}</button><small>${S.moving ? 'Arraste o painel para onde quiser e clique em Pronto.' : 'Também dá para voltar ao lugar padrão escolhendo um lado abaixo.'}</small></div>
   ${sel('corner', 'Lado do painel', 'Lugar padrão na tela.', [['left', 'Esquerda'], ['right', 'Direita']])}
   ${displays.length > 1 ? sel('display', 'Monitor', 'Em qual tela o painel aparece.', displays.map(d => [d.id, d.name])) : ''}
@@ -24,30 +23,41 @@ function configView() {
   ${chk('hold', 'Mostrar só com a tecla apertada', 'O painel some quando você solta a tecla.')}
   ${key(s.hold ? 'keyHold' : 'keyHide')}${key('keyCycle')}
   ${sel('csEarly', 'Meta de farm até 10 minutos', 'Por minuto.', goal)}${sel('csGoal', 'Meta de farm de 10 a 20 minutos', 'Por minuto. É também a meta usada no seu perfil.', goal)}${sel('csLate', 'Meta de farm depois de 20 minutos', 'Por minuto.', goal)}
-  <h2 class="part">Aparência</h2>
-  ${sel('theme', 'Tema', 'Vale para a janela do app.', [['dark', 'Escuro'], ['light', 'Claro']])}
+`],
+    remind: ['Lembretes', 'bell', () => `  ${sel('remind', 'Lembretes durante a partida', 'Avisam no painel para olhar o mapa e comprar sentinela. Seguem só o relógio.', [['off', 'Desligados'], ['calm', 'De vez em quando'], ['normal', 'Mais vezes']])}
+  ${chk('remindSound', 'Som nos lembretes', 'Um toque curto e baixo.')}
+`],
+    looks: ['Aparência', 'palette', () => `  ${sel('theme', 'Tema', 'Vale para a janela do app.', [['dark', 'Escuro'], ['light', 'Claro']])}
   ${sel('accent', 'Cor', 'Botões e destaques.', [['verde', 'Verde-água'], ['dourado', 'Dourado'], ['roxo', 'Roxo'], ['vermelho', 'Vermelho'], ['azul', 'Azul']])}
+  ${chk('champTheme', 'Cor do seu campeão', `O app usa a cor de ${S.face ? esc(nameOf(S.face.id)) : 'um favorito'}. Vale o primeiro favorito ou, sem favoritos, o mais jogado.`)}
   ${sel('font', 'Tamanho das letras', 'Aumenta tudo na janela.', [[1, 'Normal'], [1.15, 'Maior'], [1.3, 'Bem maior']])}
-  ${chk('art', 'Arte do campeão no fundo', 'Aparece no topo da build.')}
+  ${chk('art', 'Arte do campeão no fundo', 'Aparece atrás do topo das telas.')}
   ${chk('anim', 'Animações suaves', 'Na troca de telas.')}
-  <h2 class="part">Funcionamento</h2>
-  ${chk('popup', 'Aparecer sozinho na seleção', 'A janela vem para a frente quando a escolha de campeão começa.')}
+`],
+    system: ['Funcionamento', 'settings', () => `  ${chk('popup', 'Aparecer sozinho na seleção', 'A janela vem para a frente quando a escolha de campeão começa.')}
   ${chk('recap', 'Abrir o resumo ao fim da partida', 'Mostra a nota, os gráficos e o que melhorar.')}
   ${chk('tray', 'Ficar perto do relógio ao fechar', 'O X esconde o Nexo. Para sair de vez, clique com o botão direito no ícone.')}
   ${chk('startup', 'Abrir junto com o Windows', 'Abre escondido, perto do relógio.')}
   ${chk('light', 'Modo leve', 'Consulta o jogo menos vezes e desliga arte e animações.')}
   ${chk('playerRanks', 'Elo dos jogadores da partida', 'Mostra o elo depois que a partida começa. As regras da Riot para apps são restritas nesse ponto, por isso vem desligado. Quem está oculto continua oculto.')}
   <div class="set"><b>Pasta do LoL</b><button class="plain" data-folder>Escolher</button><small>${esc(s.folder || 'Encontrada automaticamente')}</small></div>
-  <div class="set"><b>Versão ${esc(S.version)}</b><button class="plain" data-find>Procurar atualização</button><small>O Nexo também procura sozinho.</small></div>
+`],
+    about: ['Sobre', 'info', () => `  <div class="set"><b>Versão ${esc(S.version)}</b><button class="plain" data-find>Procurar atualização</button><small>O Nexo também procura sozinho.</small></div>
   <br><p class="dim">Estatísticas: OP.GG. Se ele falhar, o Nexo usa a QQ101, do servidor chinês. Nomes e imagens: Data Dragon, da Riot Games.</p>
-  <p class="dim">Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>`
+  <p class="dim">Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>`]
+  }
+  if (S.moving) ui.cfg = 'panel'
+  return `<h1>Ajustes</h1><br><div class="cfg"><div>${Object.entries(cats).map(([k, [n, i]]) => `<button class="cat ${ui.cfg === k ? 'on' : ''}" data-cat="${k}">${ic(i)}${n}</button>`).join('')}</div><section>${cats[ui.cfg][2]()}</section></div>`
 }
 
 function look() {
   const s = S.settings, r = document.documentElement
+  const own = s.champTheme && S.face && S.face.hue !== null
+  r.dataset.own = own ? 'on' : 'off'; if (own) r.style.setProperty('--hue', S.face.hue)
   r.dataset.theme = s.theme; r.dataset.accent = s.accent; r.dataset.anim = s.anim && !s.light ? 'on' : 'off'
 }
 
+document.addEventListener('click', e => { const b = e.target.closest('[data-cat]'); if (b) { ui.cfg = b.dataset.cat; draw() } })
 document.addEventListener('keydown', async e => {
   if (askingKey) {
     e.preventDefault(); e.stopPropagation()

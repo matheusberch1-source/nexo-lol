@@ -37,7 +37,7 @@ const mock = require('./mock')
     assert.equal(await version(a.win), '9.0.0'); await a.win.getByText('Pronto para jogar').waitFor()
     assert.equal(state().confirmed, true)
     bundle = { ...bundle, version: '9.1.0', files: { ...bundle.files, 'src/main/main.js': 'throw new Error("quebrada")' } }
-    await a.win.getByRole('button', { name: 'Ajustes' }).click(); await a.win.getByRole('button', { name: 'Procurar atualização' }).click()
+    await a.win.getByRole('button', { name: 'Ajustes' }).click(); await a.win.getByRole('button', { name: 'Sobre' }).click(); await a.win.getByRole('button', { name: 'Procurar atualização' }).click()
     await a.win.getByText('Versão 9.1.0 disponível').waitFor(); await update(a)
     // A quebrada tenta abrir, falha e é marcada; a abertura seguinte usa a instalada.
     await open().then(x => x.app.close()).catch(() => {})

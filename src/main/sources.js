@@ -115,7 +115,7 @@ async function web(url, ms = 12000) {
   return r.json()
 }
 
-const SCHEMA = 3
+const SCHEMA = 4
 class Catalog {
   constructor(dir) { this.file = path.join(dir, 'catalogo.json'); this.data = null }
   async load() {
@@ -125,15 +125,15 @@ class Catalog {
     if (this.data && this.data.version === version && this.data.schema === SCHEMA) return this.data
     const base = `${DDRAGON}/cdn/${version}`
     const [ch, it, ru, sp] = await Promise.all(['champion', 'item', 'runesReforged', 'summoner'].map(n => web(`${base}/data/pt_BR/${n}.json`)))
-    const champions = {}, items = {}, runes = {}, spells = {}
-    for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, title: c.title || '', tags: c.tags || [], attack: (c.info || {}).attack || 0, magic: (c.info || {}).magic || 0, difficulty: (c.info || {}).difficulty || 0, img: `${base}/img/champion/${c.image.full}`, art: `${DDRAGON}/cdn/img/champion/splash/${c.id}_0.jpg` }
+    const champions = {}, items = {}, runes = {}, spells = {}, trees = ru.map(s => ({ id: s.id, slots: s.slots.map(x => x.runes.map(r => r.id)) }))
+    for (const c of Object.values(ch.data)) champions[c.key] = { id: Number(c.key), key: c.id, name: c.name, title: c.title || '', tags: c.tags || [], attack: (c.info || {}).attack || 0, magic: (c.info || {}).magic || 0, difficulty: (c.info || {}).difficulty || 0, img: `${base}/img/champion/${c.image.full}`, art: `${DDRAGON}/cdn/img/champion/splash/${c.id}_0.jpg`, card: `${DDRAGON}/cdn/img/champion/loading/${c.id}_0.jpg` }
     for (const [id, i] of Object.entries(it.data)) items[id] = { name: i.name, total: i.gold.total, tags: i.tags || [], desc: plain(i.description), final: !!(i.maps && i.maps['11']) && i.gold.purchasable !== false && i.inStore !== false && !(i.into || []).length && !i.requiredChampion && i.gold.total >= 2000, img: `${base}/img/item/${i.image.full}` }
     for (const s of ru) {
       runes[s.id] = { name: s.name, img: `${DDRAGON}/cdn/img/${s.icon}` }
       s.slots.forEach((slot, n) => slot.runes.forEach(r => { runes[r.id] = { name: r.name, desc: plain(r.longDesc), img: `${DDRAGON}/cdn/img/${r.icon}`, keystone: n === 0 } }))
     }
     for (const s of Object.values(sp.data)) spells[s.key] = { name: s.name, img: `${base}/img/spell/${s.image.full}` }
-    this.data = { schema: SCHEMA, map: `${base}/img/map/map11.png`, version, champions, items, runes, spells }
+    this.data = { schema: SCHEMA, map: `${base}/img/map/map11.png`, version, champions, items, runes, spells, trees }
     fs.writeFileSync(this.file, JSON.stringify(this.data))
     return this.data
   }

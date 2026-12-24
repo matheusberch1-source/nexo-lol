@@ -14,13 +14,13 @@ test('lockfile e pasta do jogo', () => {
 })
 const goals = { csEarly: 5, csGoal: 7, csLate: 8 }
 test('visão ao vivo usa só o próprio jogador', () => {
-  assert.deepEqual(L.liveView(game(), goals), { champion: 'Zed', kda: [1, 2, 3], csMin: 6.5, csGoal: 7, support: false })
+  assert.deepEqual(L.liveView(game(), goals), { time: 600, champion: 'Zed', kda: [1, 2, 3], csMin: 6.5, csGoal: 7, support: false })
   assert.equal(L.liveView(game({ position: 'UTILITY' }), goals).support, true)
   assert.equal(L.liveView({ ...game(), activePlayer: {} }, goals), null)
 })
 test('seleção', () => {
   const s = L.selectionOf({ localPlayerCellId: 1, myTeam: [{ cellId: 1, championId: 0, championPickIntent: 238, assignedPosition: 'utility' }], theirTeam: [{ championId: 103 }, { championId: 0 }] })
-  assert.deepEqual(s, { championId: 238, locked: false, position: 'support', enemies: [103], allies: [], bans: [] })
+  assert.deepEqual(s, { championId: 238, locked: false, position: 'support', enemies: [103], theirs: [{ id: 103, position: null }], allies: [], bans: [] })
 })
 test('Flash na tecla escolhida', () => {
   assert.deepEqual(L.orderSpells([4, 14], 'F'), [14, 4]); assert.deepEqual(L.orderSpells([14, 4], 'D'), [4, 14]); assert.equal(L.orderSpells([], 'D'), null)

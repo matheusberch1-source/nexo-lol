@@ -14,6 +14,7 @@
 ## Pedidos aprovados (100 ideias, numeração da lista)
 - **Feitos na 1.2.0:** 1 a 9, 11, 14, 15, 17, 18, 19, 21 a 28, 30, 50, 57, 81 a 90, 94, 100.
 - **Feitos na 1.3.0:** 31 a 38, 41, 43, 45 a 48, 51 a 56, 59, 60, 62 a 68, 95, 96.
+- **Feitos na 2.0.0:** visual novo inteiro (20 melhorias: letras, menu com ícones, janela sem borda, arte de fundo, tela inicial, emblema do elo, cartões, árvore de runas, itens em sequência, times lado a lado, níveis coloridos, painel e ajustes novos) e 8 ideias: lembretes pelo relógio, anotações por adversário, runas por adversário, resumo do time inimigo, conquistas, contra quem você sofre, trilha do campeão, cor do seu campeão.
 
 ## Regras que não se negociam
 - Só fontes oficiais do jogo no próprio PC (cliente do LoL e dados ao vivo). Nunca ler memória, injetar código, simular teclado ou mouse.
@@ -32,5 +33,5 @@
 
 ## Qualidade
 - Leve com o jogo aberto; consulta ao vivo uma vez por segundo, só em partida.
-- Português do Brasil, linguagem simples, tema escuro, legível de relance.
+- Português do Brasil, linguagem simples, tema escuro compacto, verde-água, muita arte, legível de relance.
 - Lógica testada; fluxo inteiro testado com um cliente do LoL simulado; executável para Windows.

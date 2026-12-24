@@ -1,11 +1,12 @@
-let C = null, drawn = ''
+let C = null, drawn = '', said = ''
+function beep() { try { const a = new AudioContext(), o = a.createOscillator(), g = a.createGain(); o.frequency.value = 740; g.gain.setValueAtTime(.05, a.currentTime); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + .35); o.connect(g).connect(a.destination); o.start(); o.stop(a.currentTime + .36); o.onended = () => a.close() } catch { /* sem som */ } }
 const o = document.getElementById('o')
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pic = (id, cls = '') => { const i = C && C.items[id]; return i ? `<img class="${cls}" src="${esc(i.img)}" alt="${esc(i.name)}">` : '' }
 async function show(s) {
   if (s.catalogReady && !C) C = (await window.nexo.call('catalog')).value
   const f = s.settings, r = document.documentElement
-  r.dataset.accent = f.accent; r.style.setProperty('--a', f.opacity); document.body.classList.toggle('moving', s.moving)
+  r.dataset.accent = f.accent; const own = f.champTheme && s.face && s.face.hue !== null; r.dataset.own = own ? 'on' : 'off'; if (own) r.style.setProperty('--hue', s.face.hue); r.style.setProperty('--a', f.opacity); document.body.classList.toggle('moving', s.moving)
   const l = s.live || (s.moving ? { kda: [3, 1, 5], csMin: 7.2, csGoal: f.csGoal } : null)
   if (!l) return
   const b = s.build, full = !f.mini
@@ -16,7 +17,9 @@ async function show(s) {
   const rows = full && b ? (f.showItems ? order.map((c, i) => line('Opção ' + (c + 1), b.core[c].ids, i === 0 && n > 1)).join('') : '') + (f.showExtra ? line('Botas', b.boots && b.boots.ids) + line('Final', [...new Set(b.last.flatMap(x => x.ids))].slice(0, 5)) : '') : ''
   const skills = full && f.showSkills && b && b.skills.length ? `<div><span class="dim">Habilidades: ${esc(b.skillMax.join(' > '))}</span><div class="order">${b.skills.map(k => `<b class="${esc(k[0])}">${esc(k[0])}</b>`).join('')}</div></div>` : ''
   const nums = f.showNumbers || f.mini ? `<div class="nums"><span><b>${l.kda.join('/')}</b><span class="dim">A/M/A</span></span>${l.support ? '' : `<span><b class="${okCs ? 'good' : 'warn'}">${l.csMin === null ? '–' : l.csMin.toFixed(1).replace('.', ',')}</b><span class="dim">Farm/min, meta ${l.csGoal}</span></span>`}</div>` : ''
-  const html = `${s.moving ? '<div class="grab">Arraste para mover</div>' : ''}${rows ? `<div>${rows}</div>` : ''}${skills}${nums}`
+  if (l.remind && l.remind !== said && f.remindSound) beep()
+  said = l.remind || ''
+  const html = `${l.remind ? `<div class="remind">${esc(l.remind)}</div>` : ''}${s.moving ? '<div class="grab">Arraste para mover</div>' : ''}${rows ? `<div>${rows}</div>` : ''}${skills}${nums}`
   if (html !== drawn) { o.innerHTML = html; drawn = html }
 }
 window.nexo.onState(show)

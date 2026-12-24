@@ -7,12 +7,12 @@ const REGION = { global: 'Mundo todo', br: 'Brasil', na: 'América do Norte', eu
 const ELO = { IRON: 'Ferro', BRONZE: 'Bronze', SILVER: 'Prata', GOLD: 'Ouro', PLATINUM: 'Platina', EMERALD: 'Esmeralda', DIAMOND: 'Diamante', MASTER: 'Mestre', GRANDMASTER: 'Grão-Mestre', CHALLENGER: 'Desafiante' }
 const SHARD = { 5001: 'Vida por nível', 5005: 'Velocidade de ataque', 5007: 'Aceleração', 5008: 'Força adaptativa', 5010: 'Velocidade', 5011: 'Vida', 5013: 'Tenacidade' }
 let S = null, C = null, tab = 'now', drawn = ''
-const ui = { champ: null, sub: 'build', pos: null, mode: 'ranked', build: null, err: null, q: '', tpos: 'mid', tmode: 'ranked', tiers: null, profile: null, perr: null, busy: false }
+const ui = { champ: null, sub: 'build', cfg: 'build', pos: null, mode: 'ranked', build: null, err: null, q: '', tpos: 'mid', tmode: 'ranked', tiers: null, profile: null, perr: null, busy: false }
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
 const pc = (v, d = 1) => v == null ? '–' : (v * 100).toFixed(d).replace('.', ',') + '%'
 const n1 = v => v.toFixed(1).replace('.', ',')
-const img = (o, cls = '', info = '') => o ? `<img class="ico ${cls}" src="${esc(o.img)}" title="${esc(o.name)}" alt="${esc(o.name)}"${info ? ` data-info="${info}" role="button" tabindex="0"` : ''}>` : `<span class="ico ${cls}"></span>`
+const img = (o, cls = '', info = '') => o ? `<img class="ico ${cls}" src="${esc(o.img)}" ${info ? '' : `title="${esc(o.name)}"`} alt="${esc(o.name)}"${info ? ` data-info="${info}" role="button" tabindex="0"` : ''}>` : `<span class="ico ${cls}"></span>`
 const champ = id => C && C.champions[id]
 const item = (id, cls) => img(C.items[id], cls, 'i:' + id)
 const rankText = r => r ? `${ELO[r.tier] || r.tier}${['MASTER', 'GRANDMASTER', 'CHALLENGER'].includes(r.tier) ? '' : ' ' + r.division} · ${r.lp} PdL` : 'Sem elo'
@@ -31,55 +31,77 @@ const views = {
   match: () => matchPage(),
   patch: () => patchPage(),
   learn: () => learnPage(),
-  now() { return service() + views.main() + (S.finished && !S.select && !S.live && !['GameStart', 'InProgress', 'Reconnect'].includes(S.phase) ? `<button class="plain" data-match="${S.finished}">Ver o resumo da última partida</button>` : '') },
+  now() { return service() + (S.select ? teamsView() : '') + views.main() },
   main() {
     const b = S.build
-    if (S.players || S.live || ['GameStart', 'InProgress', 'Reconnect'].includes(S.phase)) return (S.players ? playersView() : '') + (b ? buildView(b) : S.live ? empty('Partida em andamento', S.buildError || 'Buscando a build do seu campeão.') : empty('Carregando a partida', 'O painel aparece sobre o jogo quando ela começar.'))
+    if (S.players || S.live || ['GameStart', 'InProgress', 'Reconnect'].includes(S.phase)) return notesFor(S.foes ? S.foes.ids : []) + foesView() + (S.players ? playersView() : '') + (b ? buildView(b) : S.live ? empty('Partida em andamento', S.buildError || 'Buscando a build do seu campeão.') : empty('Carregando a partida', 'O painel aparece sobre o jogo quando ela começar.'))
     if (S.select) {
-      const tips = adviceView()
+      const tips = adviceView() + notesFor(S.select.enemies) + foesView()
       if (b) return tips + buildView(b)
       if (tips) return tips + (S.select.championId ? `<p class="dim">${esc(S.buildError || (S.select.mode === 'other' ? 'O Nexo ainda não tem builds para este modo.' : 'Buscando a build…'))}</p>` : '')
       if (S.buildError) return empty('Sem estatísticas', S.buildError + ' Vou tentar de novo sozinho.')
       if (S.select.mode === 'other') return empty('Modo sem estatísticas', 'O Nexo ainda não tem builds para este modo.')
       return S.select.championId ? empty('Buscando a build', 'Só um instante.') : empty('Escolha seu campeão', 'A build aparece aqui assim que você selecionar.')
     }
-    if (S.connected) return empty(S.phase === 'Matchmaking' ? 'Na fila' : 'Pronto para jogar', 'Entre numa partida. Na seleção de campeão, a build aparece aqui sozinha.')
-    return empty('Abra o LoL', 'O Nexo se conecta sozinho quando o cliente estiver aberto. Se já está aberto e nada mudou, mostre onde o jogo está instalado.', '<button class="plain" data-folder>Escolher pasta do LoL</button>')
+    const last = S.finished ? `<button class="plain" data-match="${S.finished}">Ver o resumo da última partida</button>` : ''
+    if (S.connected) return homeView(S.phase === 'Matchmaking' ? 'Na fila' : 'Pronto para jogar', 'Na seleção de campeão, a build aparece aqui sozinha.', last)
+    return homeView('Abra o LoL', 'O Nexo se conecta sozinho. Se o jogo já está aberto e nada mudou, mostre onde ele está instalado.', '<button class="plain" data-folder>Escolher pasta do LoL</button>')
   },
   champs() {
-    if (ui.champ) return `<div class="tabs subs">${[['build', 'Build'], ['skills', 'Habilidades'], ['duel', 'Confronto']].map(([k, v]) => `<button class="plain ${ui.sub === k ? 'on' : ''}" data-sub="${k}">${v}</button>`).join('')}</div><div class="tabs"><button class="plain" data-back>Voltar</button>${Object.entries(POSN).map(([k, v]) => `<button class="plain ${ui.mode === 'ranked' && (ui.pos || (ui.build && ui.build.position)) === k ? 'on' : ''}" data-pos="${k}">${v}</button>`).join('')}<button class="plain ${ui.mode === 'aram' ? 'on' : ''}" data-pos="aram">ARAM</button></div>` + (ui.sub === 'skills' ? skillsPage(ui.champ) : ui.sub === 'duel' ? duelPage(ui.champ) : ui.build ? buildView(ui.build) : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-again>Tentar de novo</button>') : '<p class="dim">Buscando a build…</p>')
+    if (ui.champ) {
+      const on = ui.mode === 'aram' ? 'aram' : ui.pos || (ui.build && ui.build.position), seg = Object.entries({ build: 'Build', skills: 'Habilidades', duel: 'Confronto', trail: 'Trilha' })
+      const page = ui.sub === 'skills' ? skillsPage(ui.champ) : ui.sub === 'duel' ? duelPage(ui.champ) : ui.sub === 'trail' ? trailPage(ui.champ) : ui.build ? buildView(ui.build, false) : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-again>Tentar de novo</button>') : skel()
+      return `<div class="tabs"><button class="plain" data-back>${ic('chevron-left', 's')}Voltar</button>${roleTabs(on, 'pos', { aram: 'ARAM' })}</div>${champHead(ui.champ, ui.build && ui.sub === 'build' ? shown(ui.build) : ui.build)}<div class="seg">${seg.map(([k, v]) => `<button class="${ui.sub === k ? 'on' : ''}" data-sub="${k}">${v}</button>`).join('')}</div>${page}`
+    }
     return `<div class="head"><h1 class="grow">Campeões</h1><input type="search" id="q" placeholder="Buscar campeão" aria-label="Buscar campeão" value="${esc(ui.q)}"></div><div class="tabs">${Object.entries(CLASS).map(([k, v]) => `<button class="plain ${more.cls === k ? 'on' : ''}" data-cls="${k}" aria-pressed="${more.cls === k}">${v}</button>`).join('')}<button class="plain ${more.easy ? 'on' : ''}" data-easy aria-pressed="${more.easy}">Fáceis de aprender</button></div><div class="grid" id="grid">${gridHtml()}</div>`
   },
   tiers() {
     const t = ui.tiers
-    return `<div class="head"><h1 class="grow">Melhores do patch</h1>${ui.tmode === 'duos' ? '' : `<select id="region" aria-label="Região">${Object.entries(REGION).map(([k, v]) => `<option value="${k}" ${S.settings.region === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`}<select id="tier" aria-label="Elo">${Object.entries(TIERN).map(([k, v]) => `<option value="${k}" ${S.settings.tier === k ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-    <div class="tabs">${Object.entries({ ...POSN, aram: 'ARAM', duos: 'Duplas' }).map(([k, v]) => `<button class="plain ${(ui.tmode !== 'ranked' ? ui.tmode : ui.tpos) === k ? 'on' : ''}" data-tpos="${k}">${v}</button>`).join('')}</div>
-    ${ui.tmode === 'duos' ? duosPage() : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-tagain>Tentar de novo</button>') : !t ? '<p class="dim">Buscando…</p>' : `<table><tr><th class="num">#</th><th>Campeão</th><th>Nível</th><th class="num">Vitória</th><th class="num">Escolha</th><th class="num">Banimento</th></tr>${t.map((x, i) => `<tr class="click" data-champ="${x.id}"><td class="num dim">${i + 1}</td><td><div class="champ">${img(champ(x.id), 's')}${esc((champ(x.id) || {}).name || '?')}</div></td><td class="${x.tier <= 1 ? 'good' : 'dim'}">${x.tier === 0 ? 'OP' : x.tier ?? '–'}</td><td class="num">${pc(x.win)}</td><td class="num">${pc(x.pick)}</td><td class="num">${pc(x.ban)}</td></tr>`).join('')}</table>`}`
+    const sel = (id, name, o, v) => `<select id="${id}" aria-label="${name}">${Object.entries(o).map(([k, t]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${t}</option>`).join('')}</select>`
+    return `<div class="head"><h1 class="grow">Melhores do patch</h1>${ui.tmode === 'duos' ? '' : sel('region', 'Região', REGION, S.settings.region)}${sel('tier', 'Elo', TIERN, S.settings.tier)}</div>
+    <div class="tabs">${roleTabs(ui.tmode === 'ranked' ? ui.tpos : ui.tmode, 'tpos', { aram: 'ARAM', duos: 'Duplas' })}</div>
+    ${ui.tmode === 'duos' ? duosPage() : ui.err ? empty('Sem estatísticas', esc(ui.err), '<button class="plain" data-tagain>Tentar de novo</button>') : !t ? skel(7) : `<table><tr><th class="num">#</th><th>Nível</th><th>Campeão</th><th>Vitória</th><th class="num">Escolha</th><th class="num">Banimento</th></tr>${t.map((x, i) => `<tr class="click" data-champ="${x.id}"><td class="num dim">${i + 1}</td><td>${tierBadge(x.tier)}</td><td><div class="champ">${img(champ(x.id))}<b>${esc(nameOf(x.id))}</b></div></td><td>${winBar(x.win)}</td><td class="num">${pc(x.pick)}</td><td class="num">${pc(x.ban)}</td></tr>`).join('')}</table>`}`
   },
   profile() {
     const p = ui.profile
     if (!S.connected) return empty('Abra o LoL', 'Seu elo e suas partidas vêm do cliente do jogo.')
     if (ui.perr) return empty('Não consegui abrir seu perfil', esc(ui.perr), '<button class="plain" data-pagain>Tentar de novo</button>')
-    if (!p) return '<p class="dim">Lendo suas partidas…</p>'
-    return `<div class="head"><div class="grow"><h1>${esc(p.name)} <span class="dim">#${esc(p.tag)}</span></h1><span class="dim">Nível ${esc(p.level)}</span></div><div><b>${esc(rankText(p.rank))}</b><br><span class="dim num">${wr(p.rank)}</span></div><button class="plain" data-pagain>Atualizar</button></div>
-    ${p.tips.length ? `<section><h2>Suas últimas partidas em números</h2>${p.tips.map(t => `<div class="row"><b class="label ${t.ok ? 'good' : 'warn'}">${t.title}</b>${t.text}</div>`).join('')}</section><br>` : ''}
-    ${progressView(p)}${p.historyError ? '<p class="warn">O LoL não entregou o histórico agora. Abaixo está o que o Nexo já guardou.</p>' : ''}${p.total ? `<p class="dim">${p.total} partidas guardadas no seu PC. ${p.total > 40 ? 'Abaixo, as 40 últimas.' : ''}</p>` : ''}${`<table><tr><th>Campeão</th><th>Resultado</th><th class="num">A/M/A</th><th class="num">Farm</th><th class="num">Visão</th><th>Itens</th></tr>${p.matches.map(m => `<tr class="click" data-match="${m.id}"><td><div class="champ">${img(champ(m.championId), 's')}${esc((champ(m.championId) || {}).name || '?')}</div></td><td class="${m.remake ? 'dim' : m.win ? 'win' : 'loss'}">${m.remake ? 'Refeita' : m.win ? 'Vitória' : 'Derrota'}</td><td class="num">${m.k}/${m.d}/${m.a}</td><td class="num">${m.cs} <span class="dim">(${n1(m.csMin)})</span></td><td class="num">${m.vision}</td><td><div class="row">${m.items.map(i => item(i, 's')).join('')}</div></td></tr>`).join('')}</table>`}`
+    if (!p) return skel(5)
+    return `<div class="hero"><div class="who"><div><h1>${esc(p.name)} <span class="dim">#${esc(p.tag)}</span></h1><p class="sub"><span>Nível ${esc(p.level)}</span><button class="plain" data-pagain>${ic('refresh-cw', 's')}Atualizar</button></p></div></div>${rankCard(p)}</div>
+    ${p.tips.length ? `<section class="gap"><h2>Suas últimas partidas em números</h2>${p.tips.map(t => `<div class="row"><b class="label ${t.ok ? 'good' : 'warn'}">${t.title}</b>${t.text}</div>`).join('')}</section>` : ''}
+    ${progressView(p)}${p.historyError ? '<p class="warn">O LoL não entregou o histórico agora. Abaixo está o que o Nexo já guardou.</p>' : ''}<h2 class="part">Partidas</h2>${p.total ? `<p class="dim">${p.total} guardadas no seu PC. ${p.total > 40 ? 'Abaixo, as 40 últimas.' : ''}</p>` : ''}<div class="mcs">${p.matches.map(matchCard).join('')}</div>`
   },
   config: () => configView()
 }
+const roleTabs = (on, attr, extra) => Object.entries({ ...POSN, ...extra }).map(([k, v]) => `<button class="plain ${on === k ? 'on' : ''}" data-${attr}="${k}">${roleIc(k)}${v}</button>`).join('')
+const tierBadge = (t, cls = '') => Number.isInteger(t) ? `<span class="badge t${t} ${cls}">${['S+', 'S', 'A', 'B', 'C', 'D'][t] || 'D'}</span>` : '<span class="dim">–</span>'
+// A barra parte do meio, que é 50%, e vai até 6 pontos para cada lado.
+const winBar = v => { const d = Math.max(-6, Math.min(6, (v - .5) * 100)), w = Math.abs(d) / 6 * 50; return `<span class="wr"><b class="num">${pc(v)}</b><svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><rect class="bgd" width="100" height="8"/><rect class="${d >= 0 ? 'pos' : 'neg'}" x="${(d >= 0 ? 50 : 50 - w).toFixed(1)}" width="${w.toFixed(1)}" height="8"/><line class="mid" x1="50" x2="50" y1="0" y2="8"/></svg></span>` }
+let bgNow = ''
+function backdrop() {
+  const face = S.face && S.face.id, b = S.build && (S.select || S.live) && S.build.championId
+  const id = !C || !S.settings.art || S.settings.light ? null : tab === 'champs' ? ui.champ : tab === 'match' ? ui.match && ui.match.championId : tab === 'now' ? b || (S.select && S.select.championId) || face : tab === 'profile' ? face : null
+  const src = id && champ(id) ? champ(id).art : '', el = $('#bg')
+  if (src === bgNow) return
+  bgNow = src; el.classList.remove('on')
+  if (!src) return
+  const i = new Image(); i.alt = ''; i.onload = () => { if (bgNow === src) { el.replaceChildren(i); el.classList.add('on') } }; i.src = src
+}
 const norm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q)) && (!more.cls || c.tags.includes(more.cls)) && (!more.easy || (c.difficulty > 0 && c.difficulty <= 4))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button data-champ="${c.id}">${img(c)}${esc(c.name)}</button></div>`).join('') || '<p class="dim">Nenhum campeão encontrado.</p>'
+const gridHtml = () => Object.values(C.champions).filter(c => norm(c.name).includes(norm(ui.q)) && (!more.cls || c.tags.includes(more.cls)) && (!more.easy || (c.difficulty > 0 && c.difficulty <= 4))).sort((a, b) => isFav(b.id) - isFav(a.id) || a.name.localeCompare(b.name)).map(c => `<div>${star(c.id)}<button class="cc" data-champ="${c.id}"><img src="${esc(c.card)}" loading="lazy" alt=""><span>${esc(c.name)}</span></button></div>`).join('') || '<p class="dim">Nenhum campeão encontrado.</p>'
 
 function draw() {
   if (!S) return
-  look()
+  look(); backdrop()
   document.querySelectorAll('nav button').forEach(b => { const on = b.dataset.tab === (tab === 'match' ? 'profile' : tab); b.classList.toggle('on', on); b.setAttribute('aria-current', on ? 'page' : 'false') })
   $('#status').className = 'status' + (S.connected || S.live ? ' ok' : '')
   $('#status').textContent = S.live ? 'Em partida' : S.connected ? 'LoL conectado' : 'LoL fechado'
   const up = S.update ? `<b>Versão ${esc(S.update.version)} disponível</b><ul>${S.update.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul><button data-update>Atualizar</button>` : ''
   if ($('#update').innerHTML !== up) $('#update').innerHTML = up
   $('#update').hidden = !up
-  const html = C ? views[tab]() : S.catalogError ? empty('Sem internet', S.catalogError, '<button class="plain" data-catalog>Tentar de novo</button>') : '<p class="dim">Baixando campeões e itens…</p>'
+  const html = C ? views[tab]() : S.catalogError ? empty('Sem internet', S.catalogError, '<button class="plain" data-catalog>Tentar de novo</button>') : skel(4)
+  // Não apaga o que está sendo escrito.
+  if (document.activeElement && document.activeElement.tagName === 'TEXTAREA' && main.contains(document.activeElement)) return
   if (html !== drawn) { main.innerHTML = html; drawn = html }
 }
 async function openChamp(id, pos, mode) {
@@ -99,24 +121,27 @@ async function loadTiers() {
 }
 async function loadProfile() {
   ui.profile = null; ui.perr = null; draw()
-  try { ui.profile = await call('profile') } catch (e) { ui.perr = e.message }
+  try { ui.profile = home.data = await call('profile') } catch (e) { ui.perr = e.message }
   draw()
 }
 function go(t) {
   tab = t; ui.err = null; resetPick()
   if (S.settings.anim) { main.classList.remove('in'); void main.offsetWidth; main.classList.add('in') }
   if (t === 'champs') ui.champ = null
+  if (t === 'now' && S.connected) refreshHome()
   draw(); main.scrollTop = 0
   if (t === 'tiers') loadTiers()
   if (t === 'profile' && S.connected) loadProfile()
   if (t === 'patch' && !more.patch) loadPatch()
 }
 document.addEventListener('click', async e => {
-  const b = e.target.closest('[data-tab],[data-import],[data-rune],[data-champ],[data-pos],[data-tpos],[data-back],[data-again],[data-tagain],[data-pagain],[data-folder],[data-catalog],[data-update],[data-find],[data-fav],[data-info],[data-save],[data-drop],[data-compare],[data-move],[data-key],[data-close],[data-step],[data-search]')
+  const b = e.target.closest('[data-tab],[data-import],[data-rune],[data-champ],[data-pos],[data-tpos],[data-back],[data-again],[data-tagain],[data-pagain],[data-folder],[data-catalog],[data-update],[data-find],[data-fav],[data-info],[data-save],[data-drop],[data-compare],[data-move],[data-key],[data-close],[data-step],[data-search],[data-perk],[data-shard],[data-style],[data-edit],[data-usevs]')
   if (!b) return
   const d = b.dataset
   if (d.tab) return go(d.tab)
-  if ('rune' in d) { pick.rune = Number(d.rune); return draw() }
+  if ('rune' in d) { pick.rune = Number(d.rune); pick.page = null; return draw() }
+  if (d.perk || d.shard || d.style || 'edit' in d) return editRunes(d)
+  if (d.usevs) return setVs(Number(d.usevs))
   if (d.info) return explain(d.info)
   if ('close' in d) return pop.close()
   if ('search' in d) return openSearch()
@@ -127,6 +152,8 @@ document.addEventListener('click', async e => {
   if ('save' in d || 'drop' in d) {
     const live = tab !== 'champs', base = live ? S.build : ui.build
     try {
+      if ('save' in d && pick.vs && pick.vsBuild) { pick.vsBuild = await call('saveMine', arrange(pick.vsBuild)); Object.assign(pick, { rune: 0, core: 0, page: null }); toast(`Guardada para jogar contra ${(champ(pick.vs) || {}).name}.`); return draw() }
+      if ('drop' in d && pick.vs && pick.vsBuild && pick.vsBuild.mine) { const id = pick.vs; await call('dropMine', pick.vsBuild); toast('Voltou para a build padrão.'); return setVs(id) }
       if ('save' in d) { const mine = await call('saveMine', arrange(shown(base))); if (!live) ui.build = mine; toast('Guardada. O Nexo vai usar esta para o campeão nesta rota.') }
       else { await call('dropMine', base); if (!live) return openChamp(ui.champ, ui.pos, ui.mode); toast('Voltou para a build padrão.') }
     } catch (e) { toast(e.message) }
@@ -164,18 +191,19 @@ document.addEventListener('change', async e => {
   if (e.target.id === 'tier') { await call('setting', { key: 'tier', value: e.target.value }); return loadTiers() }
   if (e.target.id === 'region') { await call('setting', { key: 'region', value: e.target.value }); return loadTiers() }
   if (e.target.name === 'core') { pick.core = Number(e.target.value); return draw() }
-  if (e.target.id === 'vs') {
-    const base = tab === 'champs' ? ui.build : S.build, id = Number(e.target.value) || null
-    Object.assign(pick, { vs: id, vsBuild: null, vsError: null, rune: 0, core: 0 }); draw()
-    if (!id) return
-    try { const v = await call('build', { championId: base.championId, position: base.position, mode: base.mode, against: id }); if (pick.vs === id) pick.vsBuild = v } catch (err) { if (pick.vs === id) pick.vsError = err.message }
-    return draw()
-  }
+  if (e.target.id === 'vs') return setVs(Number(e.target.value) || null)
   const k = e.target.dataset.set
   if (!k) return
   const v = e.target.type === 'checkbox' ? e.target.checked : ['scale', 'csEarly', 'csGoal', 'csLate', 'opacity', 'font'].includes(k) ? Number(e.target.value) : e.target.value
   call('setting', { key: k, value: v }).catch(err => toast(err.message))
 })
+async function setVs(id) {
+  const base = tab === 'champs' ? ui.build : S.build
+  Object.assign(pick, { vs: id, vsBuild: null, vsError: null, rune: 0, core: 0, page: null }); draw()
+  if (!id) return
+  try { const v = await call('build', { championId: base.championId, position: base.position, mode: base.mode, against: id }); if (pick.vs === id) pick.vsBuild = v } catch (err) { if (pick.vs === id) Object.assign(pick, { vsError: err.message, vsBuild: { ...base, against: id, mine: false } }) }
+  draw()
+}
 let lastImport = null
 async function onState(s) {
   const was = S
@@ -184,6 +212,8 @@ async function onState(s) {
   if (was && s.select && !was.select) { tab = 'now'; resetPick() }
   else if (tab === 'now' && was && (was.build && was.build.championId) !== (s.build && s.build.championId)) resetPick()
   if (!was && !s.settings.welcomed) welcome()
+  if (s.connected && !(was && was.connected) && home.asked) refreshHome()
+  if (was && s.finished && s.finished !== was.finished) refreshHome()
   if (was && s.finished && s.finished !== was.finished && s.settings.recap && !s.select && !s.live) openMatch(s.finished)
   if (tab === 'profile' && s.connected && !(was && was.connected)) loadProfile()
   const k = JSON.stringify(s.imported)

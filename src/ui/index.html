@@ -2,32 +2,41 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com http://127.0.0.1:*">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src data:; img-src 'self' https://ddragon.leagueoflegends.com https://raw.communitydragon.org http://127.0.0.1:*">
 <title>Nexo</title>
+<link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-<nav>
+<header class="top">
   <div class="brand">Nexo</div>
-  <button data-search class="find">Buscar <small>Ctrl+K</small></button>
-  <button data-tab="now">Agora</button>
-  <button data-tab="champs">Campeões</button>
-  <button data-tab="tiers">Melhores do patch</button>
-  <button data-tab="patch">Patch</button>
-  <button data-tab="learn">Aprender</button>
-  <button data-tab="profile">Meu perfil</button>
-  <button data-tab="config">Ajustes</button>
-  <div class="update" id="update" hidden></div>
+  <button data-search class="find"><span data-ic="search"></span>Buscar <small>Ctrl+K</small></button>
   <div class="status" id="status"></div>
+</header>
+<nav aria-label="Menu">
+  <button data-tab="now"><span data-ic="house"></span>Início</button>
+  <button data-tab="champs"><span data-ic="users"></span>Campeões</button>
+  <button data-tab="tiers"><span data-ic="trophy"></span>Melhores</button>
+  <button data-tab="patch"><span data-ic="newspaper"></span>Patch</button>
+  <button data-tab="learn"><span data-ic="graduation-cap"></span>Aprender</button>
+  <button data-tab="profile"><span data-ic="user"></span>Perfil</button>
+  <button data-tab="config"><span data-ic="settings"></span>Ajustes</button>
 </nav>
-<main id="main" tabindex="-1"></main>
+<div class="stage">
+  <div id="bg" aria-hidden="true"></div>
+  <div class="update" id="update" hidden></div>
+  <main id="main" tabindex="-1"></main>
+</div>
 <div id="toast" role="status"></div>
+<div id="hint" aria-hidden="true"></div>
 <dialog id="pop"></dialog>
+<script src="icons.js"></script>
 <script src="app.js"></script>
 <script src="build.js"></script>
 <script src="settings.js"></script>
 <script src="post.js"></script>
 <script src="learn.js"></script>
+<script src="home.js"></script>
 <script src="start.js"></script>
 </body>
 </html>

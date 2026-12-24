@@ -7,7 +7,7 @@ async function loadDuos() { more.duos = null; more.derr = null; draw(); try { mo
 function patchPage() {
   const p = more.patch
   if (more.perr) return empty('Não consegui comparar', esc(more.perr), '<button class="plain" data-patchagain>Tentar de novo</button>')
-  if (!p) return '<h1>Patch</h1><p class="dim">Comparando com o patch passado…</p>'
+  if (!p) return '<h1>Patch</h1><br>' + skel(6)
   const o = p.official, m = p.moves, short = v => v.split('.').slice(0, 2).join('.')
   const kind = g => (g > 0 ? ['good', 'Mais forte'] : g < 0 ? ['warn', 'Mais fraco'] : ['dim', 'Ajustado'])
   const move = (l, h) => `<section><h2>${h}</h2><table>${l.map(x => `<tr class="click" data-champ="${x.id}"><td><div class="champ">${img(champ(x.id), 's')}${esc(nameOf(x.id))}</div></td><td class="dim">${POSN[x.position] || ''}</td><td class="num">${pc(x.win)}</td><td class="num ${x.diff > 0 ? 'win' : 'loss'}">${x.diff > 0 ? '+' : '−'}${n1(Math.abs(x.diff * 100))}</td></tr>`).join('')}</table></section>`
@@ -19,8 +19,8 @@ function patchPage() {
 }
 function duosPage() {
   if (more.derr) return empty('Sem duplas agora', more.derr, '<button class="plain" data-tpos="duos">Tentar de novo</button>')
-  if (!more.duos) return '<p class="dim">Buscando as duplas…</p>'
-  return `<p class="dim">Atirador e suporte que mais vencem juntos, entre os 12 atiradores mais fortes do patch.</p><table><tr><th class="num">#</th><th>Atirador</th><th>Suporte</th><th class="num">Vitória</th><th class="num">Partidas</th></tr>${more.duos.map((d, i) => `<tr><td class="num dim">${i + 1}</td><td><div class="champ">${img(champ(d.adc), 's')}${esc(nameOf(d.adc))}</div></td><td><div class="champ">${img(champ(d.support), 's')}${esc(nameOf(d.support))}</div></td><td class="num">${pc(d.win)}</td><td class="num">${d.play.toLocaleString('pt-BR')}</td></tr>`).join('')}</table>`
+  if (!more.duos) return skel(7)
+  return `<p class="dim">Atirador e suporte que mais vencem juntos, entre os 12 atiradores mais fortes do patch.</p><table><tr><th class="num">#</th><th>Atirador</th><th>Suporte</th><th>Vitória</th><th class="num">Partidas</th></tr>${more.duos.map((d, i) => `<tr><td class="num dim">${i + 1}</td><td><div class="champ">${img(champ(d.adc), 's')}${esc(nameOf(d.adc))}</div></td><td><div class="champ">${img(champ(d.support), 's')}${esc(nameOf(d.support))}</div></td><td>${winBar(d.win)}</td><td class="num">${d.play.toLocaleString('pt-BR')}</td></tr>`).join('')}</table>`
 }
 
 async function loadInfo(id) {
@@ -32,20 +32,20 @@ async function loadInfo(id) {
 const comboRow = l => `<div class="combo">${l.split(' ').map(k => `<kbd>${k === 'A' ? 'Ataque' : k === 'F' ? 'Flash' : esc(k)}</kbd>`).join('<span class="dim">›</span>')}</div>`
 function skillsPage(id) {
   const x = more.info[id], c = champ(id)
-  if (!x) { loadInfo(id); return '<p class="dim">Buscando as habilidades…</p>' }
+  if (!x) { loadInfo(id); return skel(5) }
   if (x.error) return empty('Sem conexão', 'Não consegui baixar as habilidades agora.', `<button class="plain" data-infoagain="${id}">Tentar de novo</button>`)
-  if (!x.spells) return '<p class="dim">Buscando as habilidades…</p>'
+  if (!x.spells) return skel(5)
   const spell = (k, s, extra = '') => `<section class="wide spell"><img class="ico" src="${esc(s.img)}" alt=""><div><h2>${k ? k + ': ' : ''}${esc(s.name)}</h2><p class="desc">${esc(s.desc)}</p>${extra}</div></section>`
-  return `<div class="head">${img(c)}<div class="grow"><h1>${esc(c.name)} ${star(id)}</h1><span class="dim">${c.tags.map(t => esc((CLASS[t] || t).replace(/(d)?ores$/, '$1or').replace(/s$/, ''))).join(', ')}${c.difficulty ? ` · Dificuldade ${c.difficulty} de 10` : ''}</span></div></div>
+  return `<p class="dim">${c.tags.map(t => esc((CLASS[t] || t).replace(/(d)?ores$/, '$1or').replace(/s$/, ''))).join(', ')}${c.difficulty ? ` · Dificuldade ${c.difficulty} de 10` : ''}</p>
   <div class="cols">${COMBO[c.key] ? `<section class="wide"><h2>Combo básico</h2>${comboRow(COMBO[c.key])}</section>` : ''}${spell('Passiva', x.passive)}${x.spells.map(s => spell(s.key, s, `<p class="dim num">Recarga: ${esc(s.cooldown)} s${s.cost && s.cost !== '0' ? ` · Custo: ${esc(s.cost)}` : ''}${Number(s.range.split('/')[0]) < 20000 ? ` · Alcance: ${esc(s.range)}` : ''}</p>`)).join('')}
   ${x.tips.length ? `<section><h2>Jogando com ${esc(c.name)}</h2><ul class="changes">${x.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}${x.against.length ? `<section><h2>Jogando contra</h2><ul class="changes">${x.against.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}</div>`
 }
 function duelPage(id) {
   const c = champ(id), pos = ui.pos || (ui.build && ui.build.position), d = more.vsData
   const others = Object.values(C.champions).filter(y => y.id !== id).sort((p, q) => p.name.localeCompare(q.name))
-  return `<div class="head">${img(c)}<h1>${esc(c.name)} contra</h1><select id="duel" aria-label="Adversário"><option value="">Escolha o adversário</option>${others.map(y => `<option value="${y.id}" ${more.vs === y.id ? 'selected' : ''}>${esc(y.name)}</option>`).join('')}</select></div>
+  return `<div class="tabs"><b>${esc(c.name)} contra</b><select id="duel" aria-label="Adversário"><option value="">Escolha o adversário</option>${others.map(y => `<option value="${y.id}" ${more.vs === y.id ? 'selected' : ''}>${esc(y.name)}</option>`).join('')}</select></div>
   ${!more.vs ? '<p class="dim">Escolha um adversário para ver quem costuma vencer e o que fazer.</p>' : more.verr ? `<p class="warn">${esc(more.verr)}</p>` : !d ? '<p class="dim">Comparando…</p>' : `<div class="cols"><section class="wide"><h2>${POSN[pos] || ''}</h2>${d.win === null || d.play < 50 ? '<p>Poucas partidas entre os dois nesta rota para tirar conclusão.</p>' : `<p><b class="big num ${winClass(d.win)}">${pc(d.win)}</b> de vitória de ${esc(c.name)} em ${d.play.toLocaleString('pt-BR')} partidas.</p><p>${Math.abs(d.win - .5) < .015 ? 'Confronto equilibrado.' : d.win > .5 ? 'Confronto favorável.' : 'Confronto difícil. Jogue mais seguro no começo.'}</p>`}</section>
-  ${d.tips.length ? `<section><h2>Jogando com ${esc(c.name)}</h2><ul class="changes">${d.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}${d.against.length ? `<section><h2>Contra ${esc(nameOf(d.b))}</h2><ul class="changes">${d.against.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}</div>`}`
+  ${d.tips.length ? `<section><h2>Jogando com ${esc(c.name)}</h2><ul class="changes">${d.tips.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}${d.against.length ? `<section><h2>Contra ${esc(nameOf(d.b))}</h2><ul class="changes">${d.against.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}${noteEditor(d.b)}</div>`}`
 }
 async function loadDuel(b) {
   Object.assign(more, { vs: b, vsData: null, verr: null }); draw()
@@ -83,7 +83,7 @@ const mapPic = marks => `<svg class="map" viewBox="0 0 512 512" role="img" aria-
 const learnTabs = { tip: 'Dica do dia', role: 'Guia da rota', combo: 'Combos', jungle: 'Selva', ward: 'Visão', wave: 'Levas', quiz: 'Teste' }
 const learnView = {
   tip() { const n = more.tip ?? Math.floor(Date.now() / 864e5); return `<section><h2>Dica do dia</h2><p class="lead">${TIPS_DAY[n % TIPS_DAY.length]}</p><button class="plain" data-nexttip>Outra dica</button></section>` },
-  role() { const [n, l, focus] = ROLE[more.role]; return `<div class="tabs">${Object.entries(POSN).map(([k, v]) => `<button class="plain ${more.role === k ? 'on' : ''}" data-role="${k}">${v}</button>`).join('')}</div><div class="cols"><section class="wide"><h2>${n}</h2><ol class="plan">${l.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('')}</ol></section><section class="wide"><h2>Treine primeiro</h2><ul class="changes">${focus.map(f => `<li>${f}</li>`).join('')}</ul></section></div>` },
+  role() { const [n, l, focus] = ROLE[more.role]; return `<div class="tabs">${Object.entries(POSN).map(([k, v]) => `<button class="plain ${more.role === k ? 'on' : ''}" data-role="${k}">${roleIc(k)}${v}</button>`).join('')}</div><div class="cols"><section class="wide"><h2>${n}</h2><ol class="plan">${l.map(([a, b]) => `<li><b>${a}</b>${b}</li>`).join('')}</ol></section><section class="wide"><h2>Treine primeiro</h2><ul class="changes">${focus.map(f => `<li>${f}</li>`).join('')}</ul></section></div>` },
   combo() { const l = Object.values(C.champions).filter(c => COMBO[c.key] && norm(c.name).includes(norm(more.combo))).sort((a, b) => a.name.localeCompare(b.name)); return `<p class="dim">Sequências básicas para praticar no modo treino, de ${Object.keys(COMBO).length} campeões.</p><input type="search" id="comboq" placeholder="Buscar campeão" aria-label="Buscar campeão" value="${esc(more.combo)}"><div id="combos">${comboList(l)}</div>` },
   jungle() { return ROUTES.map(([t, order, d], i) => `<section class="split">${mapPic(order.map((n, k) => { const c = CAMP.blue.find(x => x[0] === n); return [k + 1, c[1], c[2]] }))}<div><h2>${t}</h2><ol class="deaths">${order.map(n => `<li>${n}</li>`).join('')}</ol><p>${d}</p>${i ? '' : '<p class="dim">Os mapas mostram o lado azul. No vermelho, a ordem é a mesma do outro lado do rio.</p>'}</div></section>`).join('') },
   ward() { return `<section class="split">${mapPic(WARDS.map((w, i) => [i + 1, w[1], w[2]]))}<div><h2>Onde a visão mais ajuda</h2><ol class="plan nums">${WARDS.map(w => `<li><b>${w[0]}</b>${w[3]}</li>`).join('')}</ol><p class="dim">Os círculos marcam a região. Use o arbusto ou a entrada mais próxima.</p></div></section>` },
@@ -109,7 +109,7 @@ function newQuiz() {
   for (let k = 0; list.length < 10 && k < 400; k++) { const q = kinds[k % kinds.length](); if (used.has(q.key) && k < 200) continue; used.add(q.key); const options = mix([q.answer, ...q.others]); list.push({ ...q, options, right: options.indexOf(q.answer) }) }
   return { list, n: 0, right: 0, pick: null, done: !list.length }
 }
-const learnPage = () => `<h1>Aprender</h1><div class="tabs below">${Object.entries(learnTabs).map(([k, v]) => `<button class="plain ${more.learn === k ? 'on' : ''}" data-learn="${k}">${v}</button>`).join('')}</div>${learnView[more.learn]()}`
+const learnPage = () => `<h1>Aprender</h1><div class="seg below">${Object.entries(learnTabs).map(([k, v]) => `<button class="${more.learn === k ? 'on' : ''}" data-learn="${k}">${v}</button>`).join('')}</div>${learnView[more.learn]()}`
 
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-learn],[data-role],[data-nexttip],[data-answer],[data-quiznext],[data-quiznew],[data-notes],[data-patchagain],[data-infoagain],[data-match],[data-sub],[data-cls],[data-easy]')

@@ -6,6 +6,7 @@ const P = require('./select')
 const ICON = require('./icon')
 const G = require('./post')
 const X = require('./patch')
+const E = require('./extra')
 const { Client, Catalog, Stats, live, serverStatus } = require('./sources')
 const U = require('../updater')
 
@@ -21,7 +22,7 @@ const SETTINGS = {
   scale: [1, range(0.7, 1.6)], opacity: [0.84, range(0.2, 1)], mini: [false, bool], showItems: [true, bool], showExtra: [true, bool], showSkills: [true, bool], showNumbers: [true, bool], hold: [false, bool],
   keyHide: ['Ctrl+Shift+X', isKey], keyCycle: ['Ctrl+Shift+C', isKey], keyHold: ['Ctrl+Shift+Z', isKey],
   theme: ['dark', oneOf('dark', 'light')], accent: ['verde', oneOf('verde', 'dourado', 'roxo', 'vermelho', 'azul')], font: [1, range(1, 1.5)], anim: [true, bool], art: [true, bool],
-  tray: [true, bool], startup: [false, bool], popup: [true, bool], recap: [true, bool], region: ['global', oneOf('global', 'br', 'na', 'euw', 'kr', 'lan', 'las', 'jp', 'vn')], light: [false, bool], welcomed: [false, bool]
+  tray: [true, bool], startup: [false, bool], popup: [true, bool], recap: [true, bool], region: ['global', oneOf('global', 'br', 'na', 'euw', 'kr', 'lan', 'las', 'jp', 'vn')], light: [false, bool], remind: ['calm', oneOf('off', 'calm', 'normal')], remindSound: [false, bool], champTheme: [false, bool], welcomed: [false, bool]
 }
 const KEYS = ['keyHide', 'keyCycle', 'keyHold']
 const DEFAULTS = { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v[0]])), folder: '' }
@@ -37,8 +38,8 @@ const store = name => ({
   get() { if (!this.data) { try { this.data = JSON.parse(fs.readFileSync(this.file, 'utf8')) } catch { this.data = {} } } return this.data },
   save() { fs.writeFileSync(this.file, JSON.stringify(this.data)) }
 })
-let mine, history, elo, bought
-const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], version: global.nexo.version, update: null }
+let mine, history, elo, bought, notes, trails, last
+const state = { phase: null, connected: false, select: null, build: null, buildError: null, imported: null, live: null, players: null, settings, catalogReady: false, catalogError: null, keys: {}, moving: false, cycle: 0, advice: null, finished: null, service: [], notes: {}, matchups: [], foes: null, face: null, version: global.nexo.version, update: null }
 
 const send = () => {
   for (const w of [win, overlay]) {
@@ -47,11 +48,12 @@ const send = () => {
   }
 }
 
-const buildId = b => `${b.championId}:${b.position}:${b.mode}`
+const buildId = b => `${b.championId}:${b.position}:${b.mode}${b.against ? `:vs${b.against}` : ''}`
+const listMatchups = () => { state.matchups = Object.values(mine.get()).filter(b => b.against).map(b => ({ championId: b.championId, position: b.position, against: b.against })) }
 async function getBuild({ championId, position, mode, against, standard }) {
   const pos = L.toPosition(position)
-  if (!against && !standard) {
-    const all = mine.get(), hit = all[`${championId}:${pos}:${mode}`] || (!pos && mode === 'ranked' && Object.values(all).find(b => b.championId === championId && b.mode === mode))
+  if (!standard) {
+    const all = mine.get(), hit = all[buildId({ championId, position: pos, mode, against })] || (!pos && !against && mode === 'ranked' && Object.values(all).find(b => b.championId === championId && b.mode === mode && !b.against))
     if (hit) return hit
   }
   try {
@@ -122,8 +124,37 @@ async function syncHistory() {
     all[id] = L.mergeHistory(all[id], got)
     if (got.length < 20) break
   }
-  history.save()
+  history.save(); setFace(all[id])
+  learnFoes(me, all[id] || []).catch(() => {})
   return { me, matches: all[id] || [] }
+}
+// O histórico curto do LoL não diz contra quem você jogou. O Nexo abre poucas partidas por vez para descobrir.
+let learning = false
+async function learnFoes(me, list) {
+  if (learning) return
+  learning = true
+  try {
+    for (const m of list.filter(x => x.rift && !x.remake && x.foe === undefined).slice(0, 12)) {
+      const g = await client.get(`/lol-match-history/v1/games/${m.id}`), v = G.matchView(g, null, me, [], [], 7, true)
+      m.foe = v && v.lane ? v.lane.rival.championId : null
+      await new Promise(ok => setTimeout(ok, 150))
+    }
+  } finally { learning = false; history.save() }
+}
+
+// Campeão que dá a arte e, se você quiser, a cor do app: o primeiro favorito ou o mais jogado.
+const hues = new Map()
+async function setFace(list) {
+  if (!catalog.data) return
+  const count = {}; for (const m of (list || recent).slice(0, 60)) count[m.championId] = (count[m.championId] || 0) + 1
+  const id = settings.favs[0] || Number(Object.keys(count).sort((a, b) => count[b] - count[a])[0]) || (mastery.list[0] || {}).championId || null
+  const c = catalog.data.champions[id]
+  if (!c) { state.face = null; return }
+  if (!hues.has(id)) {
+    hues.set(id, null)
+    try { const r = await fetch(c.img, { signal: AbortSignal.timeout(8000) }), i = nativeImage.createFromBuffer(Buffer.from(await r.arrayBuffer())); if (!i.isEmpty()) hues.set(id, E.hue(i.toBitmap())) } catch { hues.delete(id) }
+  }
+  state.face = { id, hue: hues.get(id) ?? null }; send()
 }
 let recent = []
 async function readRank(me) {
@@ -244,6 +275,8 @@ async function tick() {
         await follow(state.select.championId, state.select.position, selectMode === 'other' ? null : selectMode, state.select.locked)
       }
     } catch { /* a seleção pode fechar entre as consultas */ }
+    const seen = (state.select && state.select.enemies) || []
+    state.foes = catalog.data ? E.foes(seen, catalog.data.champions) : null
   } else { state.select = null; selectMode = null; adviceKey = null; state.advice = null }
 
   let data = null
@@ -261,10 +294,15 @@ async function tick() {
     }
     if (me) noteBuys(me, data.gameData.gameTime)
     state.live = L.liveView(data, settings)
+    if (state.live) state.live.remind = E.reminder(data.gameData.gameTime, settings.remind)
+    if (cat && me) {
+      const other = data.allPlayers.filter(p => p.team && me.team && p.team !== me.team).map(p => { const k = String(p.rawChampionName || '').split('_').pop().toLowerCase(); return Object.values(cat.champions).find(c => c.key.toLowerCase() === k || c.name === p.championName) }).filter(Boolean).map(c => c.id)
+      if (other.length) state.foes = E.foes(other, cat.champions)
+    }
     if (!settings.playerRanks) state.players = null
     else if (!state.players && phase === 'InProgress') { try { state.players = await loadPlayers() } catch { /* tenta de novo depois */ } }
   } else state.live = null
-  if (!['ChampSelect', 'InProgress', 'GameStart', 'Reconnect'].includes(phase) && !state.live) { buildKey = null; state.build = null; state.buildError = null; state.imported = null; lastSelection = null }
+  if (!['ChampSelect', 'InProgress', 'GameStart', 'Reconnect'].includes(phase) && !state.live) { buildKey = null; state.build = null; state.buildError = null; state.imported = null; lastSelection = null; state.foes = null }
   placeOverlay()
   send()
 }
@@ -287,6 +325,8 @@ function lockdown(w) {
   w.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   w.webContents.on('will-navigate', e => e.preventDefault())
 }
+const barLook = () => (settings.theme === 'light' ? { color: '#f2f4f8', symbolColor: '#3c4657', height: 40 } : { color: '#0b0d12', symbolColor: '#aab3c5', height: 40 })
+const bar = () => { try { win.setTitleBarOverlay(barLook()) } catch { /* sistema sem essa barra */ } }
 function popUp() {
   if (!win || win.isDestroyed()) return
   if (win.isMinimized()) win.restore()
@@ -295,13 +335,13 @@ function popUp() {
 const openMain = () => { if (win.isMinimized()) win.restore(); win.show(); win.focus(); send() }
 function createWindows() {
   const icon = nativeImage.createFromDataURL(ICON)
-  win = new BrowserWindow({ width: 1180, height: 780, minWidth: 900, minHeight: 600, show: false, backgroundColor: settings.theme === 'light' ? '#f3f5f8' : '#10141b', autoHideMenuBar: true, title: 'Nexo', icon, webPreferences: web })
+  win = new BrowserWindow({ width: 1280, height: 820, minWidth: 960, minHeight: 620, show: false, backgroundColor: settings.theme === 'light' ? '#f2f4f8' : '#0b0d12', autoHideMenuBar: true, titleBarStyle: 'hidden', titleBarOverlay: barLook(), title: 'Nexo', icon, webPreferences: web })
   win.webContents.once('did-finish-load', () => { global.nexo.ready(); win.webContents.setZoomFactor(settings.font); if (!process.argv.includes('--oculto') || !tray) win.show() })
   win.loadFile(path.join(__dirname, '../ui/index.html'))
   win.on('close', e => { if (tray && settings.tray && !quitting) { e.preventDefault(); win.hide() } })
   win.on('closed', () => app.quit())
   // Sessão separada: o tamanho do texto da janela não pode mudar o do painel.
-  overlay = new BrowserWindow({ width: 270, height: 360, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
+  overlay = new BrowserWindow({ width: 270, height: 440, show: false, frame: false, transparent: true, resizable: false, focusable: false, skipTaskbar: true, hasShadow: false, alwaysOnTop: true, title: 'Nexo na partida', webPreferences: { ...web, partition: 'persist:painel' } })
   overlay.setIgnoreMouseEvents(true)
   overlay.setAlwaysOnTop(true, 'screen-saver')
   overlay.loadFile(path.join(__dirname, '../ui/overlay.html'))
@@ -322,7 +362,7 @@ function placeOverlay() {
   if (!show) { if (overlay.isVisible()) overlay.hide(); return }
   if (!state.moving || !overlay.isVisible()) {
     const { bounds: b } = display()
-    const w = Math.round(270 * settings.scale), h = Math.round(360 * settings.scale)
+    const w = Math.round(270 * settings.scale), h = Math.round(440 * settings.scale)
     const [x, y] = settings.spot || [settings.corner === 'left' ? 12 : b.width - w - 12, Math.round(b.height * 0.16)]
     overlay.setBounds({ x: b.x + Math.max(0, Math.min(Math.round(x), b.width - w)), y: b.y + Math.max(0, Math.min(Math.round(y), b.height - 60)), width: w, height: h })
     overlay.webContents.setZoomFactor(settings.scale)
@@ -356,6 +396,8 @@ function registerKeys() {
 function applySetting(key) {
   if (KEYS.includes(key) || key === 'hold') registerKeys()
   if (key === 'corner' || key === 'display') { settings.spot = null; saveSettings() }
+  if (key === 'favs') setFace().catch(() => {})
+  if (key === 'theme') bar()
   if (key === 'font') win.webContents.setZoomFactor(settings.font)
   if (key === 'startup' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: settings.startup, args: ['--oculto'] })
 }
@@ -379,10 +421,23 @@ const calls = {
   },
   saveMine(build) {
     mine.get()[buildId(build)] = { ...build, mine: true, savedAt: null }
-    mine.save(); buildKey = null; send()
+    mine.save(); listMatchups(); if (!build.against) buildKey = null; send()
     return mine.get()[buildId(build)]
   },
-  dropMine(build) { delete mine.get()[buildId(build)]; mine.save(); buildKey = null; send() },
+  dropMine(build) { delete mine.get()[buildId(build)]; mine.save(); listMatchups(); buildKey = null; send() },
+  note({ id, text }) {
+    const all = notes.get(), t = String(text || '').slice(0, 2000).trim()
+    if (!catalog.data || !catalog.data.champions[id]) throw new Error('Campeão desconhecido.')
+    if (t) all[id] = t; else delete all[id]
+    notes.save(); state.notes = all; send()
+  },
+  trail({ id, step, done }) {
+    const all = trails.get()
+    if (E.MANUAL.includes(step)) { all[id] = { ...all[id], [step]: !!done }; trails.save() }
+    return E.trail(id, recent, all[id] || {}, settings.csGoal)
+  },
+  dropTrail(id) { delete trails.get()[id]; trails.save() },
+  home: () => last.get().profile || null,
   import: importBuild,
   champion: id => catalog.champion(id),
   async patch() {
@@ -429,7 +484,9 @@ const calls = {
     const rank = await readRank(me).catch(() => null)
     const matches = h ? h.matches : history.get()[me.puuid || String(me.summonerId)] || []
     recent = matches
-    return { name: me.gameName, tag: me.tagLine, level: me.summonerLevel, rank, elo: (elo.get()[me.puuid || String(me.summonerId)] || []).slice(-200), progress: G.progress(matches, rank), total: matches.length, matches: matches.slice(0, 40), historyError: !h, tips: L.coach(matches, settings.csGoal) }
+    const out = { name: me.gameName, tag: me.tagLine, level: me.summonerLevel, rank, icon: me.profileIconId, elo: (elo.get()[me.puuid || String(me.summonerId)] || []).slice(-200), badges: E.badges(matches, elo.get()[me.puuid || String(me.summonerId)] || []), nemesis: E.nemesis(matches), trails: Object.keys(trails.get()).map(Number), progress: G.progress(matches, rank), total: matches.length, matches: matches.slice(0, 40), historyError: !h, tips: L.coach(matches, settings.csGoal) }
+    last.get().profile = out; last.save()
+    return out
   },
   setting({ key, value }) {
     if (!Object.hasOwn(SETTINGS, key) || !SETTINGS[key][1](value)) throw new Error(KEYS.includes(key) ? 'Use Ctrl, Alt ou Shift com uma letra ou número, ou uma tecla de F1 a F12.' : 'Ajuste inválido.')
@@ -457,6 +514,7 @@ async function loadCatalog() {
   state.catalogError = null
   try { await catalog.load() } catch { if (!catalog.data) state.catalogError = 'Sem internet para baixar campeões e itens.' }
   state.catalogReady = !!catalog.data
+  setFace().catch(() => {})
   send()
 }
 
@@ -469,7 +527,9 @@ app.whenReady().then(async () => {
     if (typeof saved.folder === 'string') settings.folder = saved.folder
   } catch { /* primeira abertura */ }
   catalog = new Catalog(app.getPath('userData')); stats = new Stats(app.getPath('userData')); stats.prune()
-  mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras')
+  mine = store('minhas'); history = store('historico'); elo = store('elo'); bought = store('compras'); notes = store('notas'); trails = store('trilhas'); last = store('perfil')
+  state.notes = notes.get(); listMatchups()
+  { const p = last.get().profile; if (p) recent = p.matches || [] }
   createWindows()
   registerKeys()
   const auto = () => findUpdate().catch(() => {})

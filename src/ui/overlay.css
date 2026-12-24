@@ -1,15 +1,16 @@
-:root { --a:.84; --accent:#54d0bd; --on:#08201c }
+:root { --a:.84; --accent:#1fe0c0; --on:#032019 } :root[data-own=on] { --accent:oklch(.82 .14 var(--hue))!important; --on:oklch(.2 .05 var(--hue)) }
 :root[data-accent=dourado] { --accent:#e9bd5b } :root[data-accent=roxo] { --accent:#b79bff } :root[data-accent=vermelho] { --accent:#ff8a80 } :root[data-accent=azul] { --accent:#7bb7ff }
 * { box-sizing:border-box; margin:0 }
 html,body { background:transparent; overflow:hidden }
-body { font:13px/1.35 "Segoe UI",system-ui,sans-serif; color:#eef3f9 }
-#o > div { background:rgba(13,17,24,var(--a)); border-radius:8px; padding:11px 12px; margin-bottom:6px; font-variant-numeric:tabular-nums }
-.dim { color:#a3b0c2; font-size:12px } .good { color:#54d0bd } .warn { color:#f2c063 }
+body { font:500 13px/1.35 Barlow,"Segoe UI",sans-serif; color:#f2f4f9 }
+#o > div { background:rgba(11,13,18,var(--a)); border:1px solid rgba(255,255,255,.08); border-radius:10px; padding:11px 12px; margin-bottom:6px; font-variant-numeric:tabular-nums }
+.dim { color:#a3b0c2; font-size:12px } .good { color:var(--accent) } .warn { color:#f2c063 }
 .line { display:flex; gap:4px; align-items:center } .line + .line { margin-top:5px }
-.line .dim { width:54px } .line img { width:30px; height:30px; border-radius:4px }
+.line .dim { width:54px } .line img { width:32px; height:32px; border-radius:6px }
 .order { display:flex; gap:2px; margin-top:5px }
-.order b { flex:1; text-align:center; font-size:11px; line-height:18px; border-radius:3px; background:#2a3443 }
+.order b { flex:1; text-align:center; font-size:11px; line-height:18px; border-radius:4px; background:rgba(255,255,255,.1) }
 .order .R { background:var(--accent); color:var(--on) }
-.nums { display:flex; justify-content:space-between } .nums b { display:block; font-size:16px }
+.nums { display:flex; justify-content:space-between } .nums b { display:block; font:700 25px/1 "Barlow Condensed" } .nums > :last-child:not(:first-child) { text-align:right }
 .line.now .dim { color:var(--accent); font-weight:600 }
 .moving { -webkit-app-region:drag; cursor:move } .moving #o > div { outline:1px dashed var(--accent) } .grab { text-align:center; font-weight:600 }
+#o > .remind { background:var(--accent); color:var(--on); border:0; font-weight:600; font-size:14px }

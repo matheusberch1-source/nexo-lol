@@ -31,13 +31,14 @@ const bar = (v, max, cls = '') => `<svg class="bar" viewBox="0 0 100 8" preserve
 
 function matchPage() {
   const m = ui.match
-  const back = '<div class="tabs"><button class="plain" data-tab="profile">Voltar ao perfil</button></div>'
+  const back = `<div class="tabs"><button class="plain" data-tab="profile">${ic('chevron-left', 's')}Voltar ao perfil</button></div>`
   if (ui.merr) return back + empty('Não consegui abrir a partida', esc(ui.merr), `<button class="plain" data-match="${ui.matchId}">Tentar de novo</button>`)
-  if (!m) return back + '<p class="dim">Lendo a partida…</p>'
+  if (!m) return back + skel(4)
   const c = champ(m.championId), s = m.score, top = Math.max(...m.team.map(p => p.dmg)), last = m.gold[m.gold.length - 1]
   const lane = m.lane, duel = lane ? [['Abates', 'k', 1], ['Mortes', 'd', -1], ['Assistências', 'a', 1], ['Farm', 'cs', 1], ['Ouro', 'gold', 1], ['Dano em campeões', 'dmg', 1]] : []
   const buys = m.buys.filter(b => C.items[b.id]).reduce((o, b) => { (o[b.m] ||= []).push(b.id); return o }, {})
-  return `${back}<div class="head hero">${S.settings.art && !S.settings.light && c ? `<img class="art" src="${esc(c.art)}" alt="">` : ''}${img(c)}<div class="grow"><h1><span class="${m.remake ? 'dim' : m.win ? 'win' : 'loss'}">${m.remake ? 'Partida refeita' : m.win ? 'Vitória' : 'Derrota'}</span> de ${esc(nameOf(m.championId))}</h1><span class="dim num">${m.position ? POSN[m.position] + ' · ' : ''}${Math.round(m.min)} minutos · ${m.k}/${m.d}/${m.a}</span></div>${m.remake ? '' : `<div class="note"><b class="num">${n1(s.total)}</b><small class="dim">Nota da partida</small></div>`}</div>
+  const ring = v => `<div class="ring"><svg viewBox="0 0 116 116" aria-hidden="true"><circle cx="58" cy="58" r="52"/><circle class="val" cx="58" cy="58" r="52" stroke-dasharray="${(v / 10 * 326.7).toFixed(1)} 327"/></svg><div><b class="big num">${n1(v)}</b><small>Nota da partida</small></div></div>`
+  return `${back}<div class="hero"><div class="who">${img(c)}<div><p class="${m.remake ? 'dim' : m.win ? 'win' : 'loss'}"><b>${m.remake ? 'Partida refeita' : m.win ? 'Vitória' : 'Derrota'}</b></p><h1>${esc(nameOf(m.championId))}</h1><p class="sub">${m.position ? `<span>${roleIc(m.position)}${POSN[m.position]}</span>` : ''}<span class="num">${Math.round(m.min)} minutos</span></p></div></div><div class="tiles"><div><small>A/M/A</small><b class="big num">${m.k}/${m.d}/${m.a}</b></div><div><small>Farm</small><b class="big num">${m.cs}</b></div>${m.remake ? '' : ring(s.total)}</div></div>
   ${m.remake ? '<p class="dim">Partidas refeitas não têm análise.</p>' : `<div class="cols">
   <section><h2>Como a nota foi feita</h2>${s.parts.map(p => `<div class="meter"><span>${p.label}</span><b class="num">${n1(p.value)}</b>${bar(p.value, 10)}<small class="dim num">${esc(p.note)}</small></div>`).join('')}<p class="dim">Avalia só esta partida, de 0 a 10. Não tem relação com elo.</p></section>
   <section><h2>${s.improve.length ? 'O que melhorar' : 'Boa partida'}</h2>${s.improve.length ? `<ol class="plan">${s.improve.map(i => `<li><b>${i.title}</b><span class="dim num">${esc(i.note)}</span><br>${esc(i.tip)}</li>`).join('')}</ol>` : '<p>Você foi bem em todos os pontos avaliados.</p>'}
@@ -66,5 +67,5 @@ function progressView(p) {
   if (g.champions.length) out.push(`<section><h2>Seus campeões</h2><table><tr><th>Campeão</th><th class="num">Partidas</th><th class="num">Vitória</th><th class="num">KDA</th></tr>${g.champions.map(x => `<tr class="click" data-champ="${x.key}"><td><div class="champ">${img(champ(x.key), 's')}${esc(nameOf(x.key))}</div></td><td class="num">${x.games}</td><td class="num">${rate(x)}</td><td class="num">${n1(x.kda)}</td></tr>`).join('')}</table></section>`)
   if (g.positions.length) out.push(`<section><h2>Por posição</h2><table><tr><th>Posição</th><th class="num">Partidas</th><th class="num">Vitória</th><th class="num">Farm/min</th></tr>${g.positions.map(x => `<tr><td>${POSN[x.key]}</td><td class="num">${x.games}</td><td class="num">${rate(x)}</td><td class="num">${n1(x.csMin)}</td></tr>`).join('')}</table></section>`)
   if (g.records.length) out.push(`<section class="wide"><h2>Seus recordes</h2><div class="records">${g.records.map(r => `<button data-match="${r.id}">${img(champ(r.championId), 's')}<span><b class="num">${dec(r.value)}</b><br><small class="dim">${r.label}</small></span></button>`).join('')}</div></section>`)
-  return `<div class="cols">${out.join('')}</div><br>`
+  return `<div class="cols">${out.join('')}${rivalsView(p.nemesis)}${badgesView(p.badges)}</div>`
 }
