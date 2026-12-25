@@ -3,6 +3,7 @@ A leitura da segunda fonte (`src/main/second.js`) foi adaptada do LeagueAkari, s
 O formato do código de build do Deadlock (`src/ui/nucleo.js`) e a leitura do registro do jogo seguem o deadlock-companion (c) 2026 nickmaglowsch, sob a licença MIT.
 Estatísticas: OP.GG e, quando ele falha, QQ101. Nomes e imagens: Data Dragon, da Riot Games. Emblemas de elo: arquivos do jogo, servidos pelo CommunityDragon.
 Deadlock: estatísticas, nomes e imagens do deadlock-api.com. Deadlock é marca da Valve Corporation, que não tem ligação com o Nexo.
+QR Code: qrcode-generator (c) 2009 Kazuhiko Arase, licença MIT (`src/ui/qr.js`). QR Code é marca registrada da DENSO WAVE.
 Letras: Barlow (c) 2017 The Barlow Project Authors, licença SIL Open Font 1.1. Ícones: Lucide (c) Lucide Contributors, licença ISC.
 
 Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
@@ -11,6 +12,7 @@ Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of R
 
 Copyright (c) 2026 Hanxven
 Copyright (c) 2026 nickmaglowsch
+Copyright (c) 2009 Kazuhiko Arase
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
