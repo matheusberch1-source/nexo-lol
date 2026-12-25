@@ -7,6 +7,7 @@ QR Code: qrcode-generator (c) 2009 Kazuhiko Arase, licença MIT (`src/ui/qr.js`)
 Letras: Barlow (c) 2017 The Barlow Project Authors, licença SIL Open Font 1.1. Ícones: Lucide (c) Lucide Contributors, licença ISC.
 
 Nexo isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
+Arquivo de vídeo: mp4-muxer (c) 2023 Vanilagy, licença MIT (`src/ui/filme.js`). Artes ampliadas com o Real-ESRGAN (c) 2021 Xintao Wang, licença BSD de 3 cláusulas (https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE); o programa não vem no Nexo, só as imagens que ele gerou a partir das artes da Riot Games e da Valve.
 
 ## Licença MIT das partes citadas acima
 
