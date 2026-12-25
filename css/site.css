@@ -81,3 +81,4 @@ summary::marker { color:var(--accent) }
 @media (max-width:760px) { .cel span { display:none } .cel { min-width:40px; justify-content:center; margin-left:auto; padding:0 } .cel+.get { display:none } header .find { margin-left:0 } .duo.games3 a { min-height:140px } }
 @media (min-width:761px) and (max-width:1180px) { .cel span { display:none } }
 .legal h2 { font-size:24px; margin:26px 0 8px } .legal { max-width:70ch }
+.th { display:inline-flex; align-items:center; gap:5px; padding:4px 0; border:0; background:none; color:var(--dim); font-weight:600; font-size:15px } .th:hover,.th.on { color:var(--text) } .th i { font-style:normal; font-size:10px; color:var(--accent) } .found .dim { margin:4px 0 6px } .hd .sel { flex:none }
