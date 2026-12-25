@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com https://assets-bucket.deadlock-api.com; connect-src https://ddragon.leagueoflegends.com https://lol-api-champion.op.gg https://api.deadlock-api.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' https://ddragon.leagueoflegends.com https://assets-bucket.deadlock-api.com; connect-src 'self' https://ddragon.leagueoflegends.com https://lol-api-champion.op.gg https://api.deadlock-api.com; base-uri 'none'; form-action 'none'">
 <title>Nexo: builds de LoL e Deadlock</title>
 <meta name="description" content="Builds na ordem certa, confrontos e os mais fortes do momento no League of Legends e no Deadlock, em português. E o Nexo, o app grátis que coloca tudo isso no seu jogo.">
 <meta name="theme-color" content="#0b0d12">
@@ -24,8 +24,8 @@
 <header>
   <a class="brand" href="#/" aria-label="Nexo, início"><svg class="logo" viewBox="0 0 100 100" aria-hidden="true"><path class="l1" d="M14 90V10h18l36 50V10h18v80H68L32 40v50z"/><path class="l2" d="M32 40 68 90H50L32 65z"/><path class="l3" d="M68 60 32 10h18l18 25z"/></svg><span>Nexo</span></a>
   <div class="games" role="group" aria-label="Jogo"><a href="#/" data-g="lol">LoL</a><a href="#/deadlock" data-g="deadlock">Deadlock</a></div>
-  <nav aria-label="Menu" class="lol"><a href="#/campeoes">Campeões</a><a href="#/melhores">Melhores</a><a href="#/itens">Itens</a><a href="#/runas">Runas</a><a href="#/patch">Patch</a><a href="#/teste">Teste</a></nav>
-  <nav aria-label="Menu do Deadlock" class="deadlock" hidden><a href="#/deadlock">Heróis</a><a href="#/deadlock/melhores">Melhores</a><a href="#/deadlock/itens">Itens</a><a href="#/deadlock/mudancas">Mudanças</a><a href="#/teste/deadlock">Teste</a></nav>
+  <nav aria-label="Menu" class="lol"><a href="#/campeoes">Campeões</a><a href="#/melhores">Melhores</a><a href="#/itens">Itens</a><a href="#/runas">Runas</a><a href="#/patch">Patch</a><a href="#/ferramentas/lol">Ferramentas</a></nav>
+  <nav aria-label="Menu do Deadlock" class="deadlock" hidden><a href="#/deadlock">Heróis</a><a href="#/deadlock/melhores">Melhores</a><a href="#/deadlock/itens">Itens</a><a href="#/deadlock/mudancas">Mudanças</a><a href="#/ferramentas/deadlock">Ferramentas</a></nav>
   <button id="find" class="find" type="button"><span data-ic="search"></span><span>Buscar</span></button>
   <a class="cel" href="app/"><span data-ic="phone"></span><span>Celular</span></a>
   <a class="get" href="#/baixar">Baixar</a>

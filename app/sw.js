@@ -1,8 +1,8 @@
 // Guarda o app e as imagens para abrir sem internet. O número muda a cada publicação.
-const V = 'nexo-373f7f16c5', PIC = 'nexo-imagens', DATA = 'nexo-dados2', READY = 'nexo-pronto', SHELL = ["./", "../js/leitor.js", "manifest.webmanifest", "../img/icone.svg", "icone-192.png", "../css/app-tudo.css", "../js/app-tudo.js", "../css/barlow-400.woff2", "../css/barlow-500.woff2", "../css/barlow-600.woff2", "../css/barlow-condensed-600.woff2", "../css/barlow-condensed-700.woff2"]
+const V = 'nexo-a17325a97a', PIC = 'nexo-imagens', DATA = 'nexo-dados2', READY = 'nexo-pronto', PACK = 'nexo-pacote', SHELL = ["./", "../js/leitor.js", "../js/guarda.js", "manifest.webmanifest", "../img/icone.svg", "icone-192.png", "../css/app-tudo.css", "../js/app-tudo.js", "../css/barlow-400.woff2", "../css/barlow-500.woff2", "../css/barlow-600.woff2", "../css/barlow-condensed-600.woff2", "../css/barlow-condensed-700.woff2"]
 const PICS = ['ddragon.leagueoflegends.com', 'assets-bucket.deadlock-api.com', 'raw.communitydragon.org'], NUMS = ['lol-api-champion.op.gg', 'api.deadlock-api.com']
 addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => skipWaiting())))
-addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => ![V, PIC, DATA, READY].includes(k)).map(k => caches.delete(k)))).then(() => clients.claim())))
+addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => ![V, PIC, DATA, READY, PACK].includes(k)).map(k => caches.delete(k)))).then(() => clients.claim())))
 // Limpar a lista custa caro: só de vez em quando.
 const count = {}
 async function trim(name, max) { if ((count[name] = (count[name] || 0) + 1) % 40) return; const c = await caches.open(name), k = await c.keys(); for (const x of k.slice(0, Math.max(0, k.length - max))) await c.delete(x) }
@@ -25,7 +25,10 @@ async function fromData(e) {
   if (had && !force && age < 864e5) { e.waitUntil(net.catch(() => {})); return had }
   try { return await slow(net, had ? 4000 : 25000) } catch (x) { if (had) return had; throw x }
 }
+// O pacote guardado por js/pacote.js. O que faltar vem da rede (ou de dentro do app Android).
+async function fromPack(req) { return (await (await caches.open(PACK)).match(req.url)) || fetch(req) }
 async function fromShelf(req) {
+  const p = await (await caches.open(PACK)).match(req.url); if (p) return p
   const c = await caches.open(PIC), had = await c.match(req.url); if (had) return had
   const r = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); if (r.ok) c.put(req.url, r.clone()).then(() => trim(PIC, 700)).catch(() => {}); return r
 }
@@ -34,7 +37,7 @@ addEventListener('fetch', e => {
   // Conferência de internet: sempre vai à rede.
   if (u.search === '?sonda') return
   // A conta nunca passa por aqui: vai direto ao servidor.
-  if (u.origin === location.origin) return e.respondWith(u.pathname.includes('/img/') ? fromShelf(q) : q.cache === 'no-store' ? fromNet(q) : fromApp(q))
+  if (u.origin === location.origin) return e.respondWith(u.pathname.includes('/img/') ? fromShelf(q) : u.pathname.includes('/dados/') && q.cache !== 'no-store' ? fromPack(q) : q.cache === 'no-store' ? fromNet(q) : fromApp(q))
   if (PICS.includes(u.hostname) && !u.pathname.endsWith('.json')) return e.respondWith(fromShelf(q))
   if (NUMS.includes(u.hostname) && !u.pathname.includes('/players/') && !u.pathname.includes('/matches/') || u.pathname.endsWith('.json') && PICS.includes(u.hostname)) return e.respondWith(fromData(e))
 })

@@ -82,3 +82,5 @@ summary::marker { color:var(--accent) }
 @media (min-width:761px) and (max-width:1180px) { .cel span { display:none } }
 .legal h2 { font-size:24px; margin:26px 0 8px } .legal { max-width:70ch }
 .th { display:inline-flex; align-items:center; gap:5px; padding:4px 0; border:0; background:none; color:var(--dim); font-weight:600; font-size:15px } .th:hover,.th.on { color:var(--text) } .th i { font-style:normal; font-size:10px; color:var(--accent) } .found .dim { margin:4px 0 6px } .hd .sel { flex:none }
+
+.nota-c { margin-top:16px } .nota-c textarea,.nota-t { width:100%; padding:12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--text); font:inherit; resize:vertical } .of-acts .ic { width:17px; height:17px; vertical-align:-3px; margin-right:4px }
