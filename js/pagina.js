@@ -1,0 +1,1 @@
+{const t=document.body.dataset.ir;"#ver"===location.hash&&location.replace(t),document.addEventListener("click",e=>{e.target.closest("[data-dl]")&&(location.href=t)})}

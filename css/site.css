@@ -84,3 +84,13 @@ summary::marker { color:var(--accent) }
 .th { display:inline-flex; align-items:center; gap:5px; padding:4px 0; border:0; background:none; color:var(--dim); font-weight:600; font-size:15px } .th:hover,.th.on { color:var(--text) } .th i { font-style:normal; font-size:10px; color:var(--accent) } .found .dim { margin:4px 0 6px } .hd .sel { flex:none }
 
 .nota-c { margin-top:16px } .nota-c textarea,.nota-t { width:100%; padding:12px; border:1px solid var(--line); border-radius:9px; background:var(--bg); color:var(--text); font:inherit; resize:vertical } .of-acts .ic { width:17px; height:17px; vertical-align:-3px; margin-right:4px }
+
+
+:root { --base:var(--bg) } html[data-amb=on]:not([data-preto=on]) main { --bg:color-mix(in oklab,var(--amb) 9%,#0b0d12); background:linear-gradient(180deg,var(--bg) 0,var(--bg) 70vh,#0b0d12 150vh) }
+@supports (animation-timeline:scroll()) { @media (prefers-reduced-motion:no-preference) { .chero .art,.mh .art,.hero>.art { animation:desce linear both; animation-timeline:scroll(root); animation-range:0 520px } @keyframes desce { to { transform:translate3d(0,70px,0) scale(1.06) } } } }
+.chero { min-height:clamp(330px,34vw,500px) } .chero .art { object-position:50% 16% } .chero::after { background:linear-gradient(90deg,color-mix(in srgb,var(--bg) 88%,transparent) 0,transparent 66%),linear-gradient(0deg,var(--bg) 2%,color-mix(in srgb,var(--bg) 55%,transparent) 34%,transparent 66%) } .who h1 { font-size:clamp(44px,5.6vw,82px); line-height:.95 }
+@media (max-width:760px) { .chero { min-height:430px } .chero .por { display:none } .who h1 { font-size:52px } .chero::after { background:linear-gradient(0deg,var(--bg) 8%,color-mix(in srgb,var(--bg) 72%,transparent) 42%,transparent 76%) } }
+.games3 .rec { left:auto; right:-4%; top:4%; width:auto; height:112%; object-fit:contain } .filme { display:block; max-height:58vh; max-width:100%; margin:14px auto 0; border-radius:14px; background:#000 } #pop .filme+.acts { justify-content:center }
+.apoio .ap-a { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px } .apoio .ap-p { margin:16px 0 0 } .apoio .ap-p small { display:block; color:var(--dim); margin-bottom:6px }
+.pronta .txt { max-width:75ch } .pronta .txt li { margin-bottom:8px } .pronta .part { margin-top:38px } .pronta .get { margin-left:auto } .pronta .dl .acts { margin:0 0 18px } .pronta .grid { margin-bottom:10px }
+@media (max-width:760px) { .band>.dl-hero:first-child { margin:-36px -16px 14px; border:0; border-radius:0 } }
